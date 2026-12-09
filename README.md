@@ -2,17 +2,41 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成四大核心里程碑：
+本项目已完成五大核心里程碑：
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
 2. **Milestone 2 — Unitree G1 12-DoF 人形双足行走（Week 2）**：非对称 Actor-Critic（47D 盲态 Actor / 50D 特权 Critic）+ 0.8s 交替步态相位时钟 → MuJoCo 4.1.0 一次零样本跨引擎迁移（`cmd_vx=0.7` 误差仅 1.7%，质心误差仅 0.6 mm，3 次 +42 N / -42 N / 45 N 推搡 600/600 步全存活）。
-3. **Milestone 3 — ManiSkill 3 `PickCube-v1` 纯 RGB-D 视觉抓取（Week 2）**：两阶段 **State-PPO Teacher → 128×128 RGB-D SpatialSoftmax Online DAgger Student**，测试阶段完全丢弃 Teacher 与方块位姿，64 并发零特权闭环评估达到 **`100.0%` `success_once` 与 `100.0%` `success_at_end`**（对比纯直训 RGB-D PPO 基线 `14.1%`），并接入全量 **Weights & Biases (W&B)** 监控。
-4. **Milestone 4 — 全身 23-DoF Unitree G1 复杂起伏地形 + MuJoCo Warp GPU 加速（Week 3）**：全 23 自由度（12 腿 + 1 腰 + 10 臂）非对称 AC（80D 盲态 Actor / 108D 含 5×5 局部地形高程扫描 Critic）+ 手臂反相自然摆动协调；单卡 V100 `mujoco_warp 4.1.0` 清洗 STL 碰撞网格后达 **`465,723 sim-steps/s`（1,060× 加速）**、**1,024 并发零样本 Sim2Sim 100% 全存活（速度平均误差仅 `0.0064 m/s`）**；Mac 原生 MuJoCo 4.1.0 在 3D 起伏地形（高程差 `8.02 cm`）叠加 3 次强推搡（`+45 N / -45 N / 48 N`）下 **600/600 步全存活**、左右臂反相摆动相关系数 **`r = -0.974`**（稳态 `-0.991`）。
+3. **Milestone 3 — ManiSkill 3 `PickCube-v1` 纯 RGB-D 视觉抓取（Week 2）**：两阶段 **State-PPO Teacher → 128×128 RGB-D SpatialSoftmax Online DAgger Student**，测试阶段完全丢弃 Teacher 与方块位姿，64 并发零特权闭环评估达到 **`100.0%` `success_once` 与 `100.0%` `success_at_end`**（对比纯直训 RGB-D PPO 基线 `14.1%`）。
+4. **Milestone 4 — 全身 23-DoF Unitree G1 复杂起伏地形 + MuJoCo Warp GPU 加速（Week 3 Part 1）**：全 23 自由度非对称 AC（80D 盲态 Actor / 108D 含 5×5 地形高程扫描 Critic）+ 手臂反相自然摆动；V100 `mujoco_warp 4.1.0` 清洗 STL 碰撞后达 **`465,723 sim-steps/s`（1,060× 加速）**、**1,024 并发零样本 Sim2Sim 100% 全存活（MAE `0.0064 m/s`）**；Mac 原生 MuJoCo 3D 起伏地形叠加 3 次强推搡 **600/600 步全存活**、左右臂反相 **`r = -0.974`**。
+5. **Milestone 5 — ManiSkill 3 多任务视觉操作 VLA：ACT vs Diffusion Policy 同场对比（Week 3 Part 2）**：在 `PickCube-v1` + `PushCube-v1` 上构建 600 条统一自然语言指令条件 `128×128` RGB-D 演示集（测试期零物体位姿），同场对比 **Multi-Task ACT（CVAE `beta=10` + Transformer + Temporal Ensembling）** 与 **Multi-Task Diffusion Policy（FiLM 1D-UNet + `x0-DDPM` + EMA + `DDIM-8`）**：**ACT 验证峰值均值 `89.1%`、全新测试种子均值 `83.6%`（`PushCube 100%` / `PickCube 67.2%`），录屏 6/6 全成功、延迟仅 `7.27 ms/b64`（快 4.9×）**；Diffusion Policy `PushCube 100%`、精密 2 cm `PickCube 14.1%`（测试 `7.8%`），全程通过 **Weights & Biases (W&B)** 实时展现训练/测试曲线与 2×2 分屏视频。
 
 ---
 
 ## 🎬 效果展示
 
-### 一、全身 23-DoF Unitree G1 复杂地形与 MuJoCo Warp GPU 加速（Week 3）
+### 一、ManiSkill 3 多任务 VLA 视觉操作：ACT vs Diffusion Policy（Week 3 Part 2）
+
+在 `PickCube-v1`（`"pick up the red cube and lift it to the green goal"`）与 `PushCube-v1`（`"push the red cube across the table to the target region"`）双任务上，以**完全相同的 600 条 `128×128` RGB-D 演示数据 + 统一 29D 本体感知 + DrQ-v2 `RandomShift (±4px)` 增强**同场训练两套单一多任务策略（推理期均**零物体 3D 位姿**）：
+
+![ManiSkill 3 Multi-Task VLA ACT vs Diffusion Policy 2x2 Showcase](assets/maniskill_vla_multitask_showcase.gif)
+
+> 📹 **高清 2×2 同步分屏视频**：[`assets/maniskill_vla_multitask_showcase.mp4`](assets/maniskill_vla_multitask_showcase.mp4)（上排：Multi-Task ACT `[PickCube | PushCube]` 6/6 全成功；下排：Multi-Task Diffusion Policy DDIM-8 `[PickCube | PushCube]`）
+
+#### 2×2 关键帧对比 & 3 联收敛/延迟基准图
+
+![ManiSkill 3 VLA 2x2 Keyframe Storyboard](assets/maniskill_vla_filmstrip.png)
+
+![ManiSkill 3 ACT vs Diffusion Policy Benchmark](assets/maniskill_vla_comparison.png)
+
+| 多任务 VLA 模型（`128×128` RGB-D + 语言指令，零物体位姿） | 参数量 | V100 耗时 | `PickCube` 验证/测试 | `PushCube` 验证/测试 | 多任务均值（测试） | 推理延迟 (`b=64`) | 动作平滑度 `L2` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Multi-Task ACT（CVAE `beta=10` + Transformer + Temporal Ensembling）** | `4.61M` | `550 s` | **`79.7%` / `67.2%`** | **`98.4%` / `100.0%`** | **`83.6%`**（验证 `89.1%`） | **`7.27 ms`** | **`0.2045`** |
+| Multi-Task Diffusion Policy（FiLM 1D-UNet + `x0-DDPM` + EMA + `DDIM-8`） | `3.45M` | `482 s` | `14.1%` / `7.8%` | **`100.0%` / `100.0%`** | `53.9%`（验证 `56.2%`） | `35.66 ms` | `0.4975` |
+
+> **核心实证洞察**：在粗接触推动任务（`PushCube-v1`）上两者均达 `100%`；而在 2 cm 毫米级精密抓取任务（`PickCube-v1`）上，ACT 凭借 16-token 空间注意力 + 确定性 `Temporal Ensembling`（动作抖动仅 `0.205`，比 DDIM-8 低 2.4×、推理快 4.9×）大幅领先于每 2 步从高斯噪声重采样的 Diffusion Policy。
+
+---
+
+### 二、全身 23-DoF Unitree G1 复杂地形与 MuJoCo Warp GPU 加速（Week 3 Part 1）
 
 在云端 V100 上以 `Genesis 1.2.3` 4,096 并发 × 700 轮（6,881 万步，平均存活 `1,000/1,000`，手臂反相摆动协调 `96.7%`）训练出 80D 盲态全身策略 `g1_23dof_policy.onnx`（推理期**无需任何视觉或地形高程输入**），零样本迁入 **macOS 原生 MuJoCo 4.1.0 3D 起伏地形（`hfield`）**，于 `cmd_vx = 0.75 m/s` 爬坡下坡行走中依次承受 **3 次强外力骨盆推搡**（`+45 N` / `-45 N` / `48 N` 斜推），**12 秒（600/600 步）100% 稳定存活、跨越 `8.02 cm` 高程起伏稳走 `6.99 米`**，同时呈现自然拟人的左右臂反相摆动（`r = -0.974`）：
 
@@ -155,7 +179,9 @@ OmniEmbodiedAISimulation/
 │   └── g1_23dof_mujoco_warp_eval.py       # V100 MuJoCo Warp 4.1 64~4,096 并发吞吐与 1,024 并发 Sim2Sim
 ├── manipulation/
 │   ├── pickcube_rgbd_ppo.py               # ManiSkill 3 PickCube-v1 纯 RGB-D 直训 PPO 基线
-│   └── pickcube_rgbd_dagger.py            # 两阶段 State-PPO Teacher -> 128x128 RGB-D DAgger Student + W&B
+│   ├── pickcube_rgbd_dagger.py            # 两阶段 State-PPO Teacher -> 128x128 RGB-D DAgger Student + W&B
+│   ├── vla_collect_multitask_demos.py     # Stage 1: PickCube + PushCube 专家训练与 600 条 RGB-D 演示集采集
+│   └── vla_train_act_vs_diffusion.py      # Stage 2: Multi-Task ACT vs Diffusion Policy 同场训练、评估与 2x2 录屏
 ├── checkpoints/
 │   ├── go2_policy.onnx                    # Unitree Go2 已验证 ONNX 策略（741 KB, opset 17）
 │   ├── g1_policy.onnx                     # Unitree G1 12-DoF 已验证 ONNX 策略（745 KB, opset 17）
@@ -209,7 +235,23 @@ pip install -r configs/requirements-mac-arm64.txt
 
 所有训练脚本均内置 `--wandb_project OmniEmbodiedAISimulation --wandb_mode online|offline|disabled`，自动记录训练/测试 Loss、Reward、RL 过程观察量（`is_grasped`、末端/目标距离、质心高度、动作标准差等）以及 RGB-D 传感器快照与测试视频。若训练机出网受限，可传 `--wandb_mode offline`，训练结束后在联网终端执行 `wandb sync <offline-run-dir>` 一键上云。
 
-### 1. 全身 23-DoF Unitree G1 复杂地形与 MuJoCo Warp
+### 1. ManiSkill 3 多任务 VLA（ACT vs Diffusion Policy）
+```bash
+conda activate embodied-v100
+export VK_ICD_FILENAMES=/etc/vulkan/icd.d/nvidia_icd.json
+export PYOPENGL_PLATFORM=egl
+
+# Stage 1: 训练 PickCube + PushCube 专家并采集 600 条 128x128 RGB-D 多任务演示集
+python manipulation/vla_collect_multitask_demos.py \
+    --demos_per_task 300 --img_size 128 --out_dir logs/vla_demos --wandb_mode online
+
+# Stage 2: 同场对比训练 Multi-Task ACT 与 Multi-Task Diffusion Policy (DDIM-8) 并渲染 2x2 分屏视频
+python manipulation/vla_train_act_vs_diffusion.py \
+    --dataset logs/vla_demos/multitask_rgbd_demos.pt \
+    --epochs 80 --chunk_size 4 --ddim_steps 8 --out_dir logs/vla_results --wandb_mode online
+```
+
+### 2. 全身 23-DoF Unitree G1 复杂地形与 MuJoCo Warp
 ```bash
 # Step 1: 下载官方 G1 12-DoF & 23-DoF MJCF 与全部 STL 网格
 bash scripts/download_g1_assets.sh assets_robots/g1_description
