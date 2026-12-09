@@ -17,7 +17,7 @@ import genesis as gs
 from go2_env import Go2Env, get_default_env_cfg
 
 
-def get_train_cfg(exp_name: str, max_iterations: int) -> dict:
+def get_train_cfg(exp_name: str, max_iterations: int, use_wandb: bool = True, wandb_project: str = "OmniEmbodiedAISimulation") -> dict:
     return {
         "seed": 1,
         "num_steps_per_env": 24,
@@ -25,7 +25,8 @@ def get_train_cfg(exp_name: str, max_iterations: int) -> dict:
         "save_interval": max(50, max_iterations // 2),
         "experiment_name": exp_name,
         "run_name": "",
-        "logger": "tensorboard",
+        "logger": "wandb" if use_wandb else "tensorboard",
+        "wandb_project": wandb_project,
         "obs_groups": {
             "actor": ["policy"],
             "critic": ["policy"],
@@ -104,16 +105,22 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--num_envs", type=int, default=4096)
     parser.add_argument("--max_iterations", type=int, default=200)
-    parser.add_argument("--log_dir", type=str, default="/tmp/ephemeral-ctx/go2_walk_run")
+    parser.add_argument("--log_dir", type=str, default="logs/go2_walk_4096")
     parser.add_argument("--exp_name", type=str, default="go2-walking-v100")
+    parser.add_argument("--wandb_project", type=str, default="OmniEmbodiedAISimulation")
+    parser.add_argument("--wandb_mode", type=str, default="online", choices=["online", "offline", "disabled"])
     args = parser.parse_args()
+
+    use_wandb = args.wandb_mode != "disabled"
+    if use_wandb:
+        os.environ["WANDB_MODE"] = args.wandb_mode
 
     log_dir = Path(args.log_dir)
     log_dir.mkdir(parents=True, exist_ok=True)
 
     gs.init(backend=gs.cuda, logging_level="warning")
     env_cfg = get_default_env_cfg()
-    train_cfg = get_train_cfg(args.exp_name, args.max_iterations)
+    train_cfg = get_train_cfg(args.exp_name, args.max_iterations, use_wandb=use_wandb, wandb_project=args.wandb_project)
 
     env = Go2Env(num_envs=args.num_envs, env_cfg=env_cfg, show_viewer=False, device="cuda")
     runner = OnPolicyRunner(env, train_cfg, log_dir=str(log_dir), device="cuda")
@@ -156,6 +163,16 @@ def main() -> None:
         "env_cfg": env_cfg,
     }
     (log_dir / "train_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    if use_wandb:
+        try:
+            import wandb
+
+            if wandb.run is not None:
+                wandb.log({f"eval/{k}": v for k, v in eval_metrics.items()})
+                wandb.summary.update({"avg_fps": summary["avg_fps"], "train_wall_s": summary["train_wall_s"]})
+                wandb.finish()
+        except Exception:
+            pass
     print("=== TRAIN SUMMARY ===")
     print(json.dumps(summary, indent=2))
 

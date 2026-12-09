@@ -15,4 +15,9 @@ gymnasium==1.4.0
 onnx==1.23.2
 onnxruntime==1.32.0
 tensorboard==2.22.0
+wandb>=0.18.0
+imageio
+imageio-ffmpeg
+matplotlib
+pillow
 setuptools>=77.0.0
