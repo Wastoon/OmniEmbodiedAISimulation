@@ -2,16 +2,40 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成三大核心里程碑：
+本项目已完成四大核心里程碑：
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
 2. **Milestone 2 — Unitree G1 12-DoF 人形双足行走（Week 2）**：非对称 Actor-Critic（47D 盲态 Actor / 50D 特权 Critic）+ 0.8s 交替步态相位时钟 → MuJoCo 4.1.0 一次零样本跨引擎迁移（`cmd_vx=0.7` 误差仅 1.7%，质心误差仅 0.6 mm，3 次 +42 N / -42 N / 45 N 推搡 600/600 步全存活）。
-3. **Milestone 3 — ManiSkill 3 `PickCube-v1` 纯 RGB-D 视觉抓取（Week 2）**：两阶段 **State-PPO Teacher → 128×128 RGB-D SpatialSoftmax Online DAgger Student**，测试阶段完全丢弃 Teacher 与方块位姿，64 并发零特权闭环评估达到 **`100.0%` `success_once` 与 `100.0%` `success_at_end`**（对比纯直训 RGB-D PPO 基线 `14.1%`），并接入全量 **Weights & Biases (W&B)** 训练/测试曲线、RL 过程观察量与 RGB-D 传感器媒体监控。
+3. **Milestone 3 — ManiSkill 3 `PickCube-v1` 纯 RGB-D 视觉抓取（Week 2）**：两阶段 **State-PPO Teacher → 128×128 RGB-D SpatialSoftmax Online DAgger Student**，测试阶段完全丢弃 Teacher 与方块位姿，64 并发零特权闭环评估达到 **`100.0%` `success_once` 与 `100.0%` `success_at_end`**（对比纯直训 RGB-D PPO 基线 `14.1%`），并接入全量 **Weights & Biases (W&B)** 监控。
+4. **Milestone 4 — 全身 23-DoF Unitree G1 复杂起伏地形 + MuJoCo Warp GPU 加速（Week 3）**：全 23 自由度（12 腿 + 1 腰 + 10 臂）非对称 AC（80D 盲态 Actor / 108D 含 5×5 局部地形高程扫描 Critic）+ 手臂反相自然摆动协调；单卡 V100 `mujoco_warp 4.1.0` 清洗 STL 碰撞网格后达 **`465,723 sim-steps/s`（1,060× 加速）**、**1,024 并发零样本 Sim2Sim 100% 全存活（速度平均误差仅 `0.0064 m/s`）**；Mac 原生 MuJoCo 4.1.0 在 3D 起伏地形（高程差 `8.02 cm`）叠加 3 次强推搡（`+45 N / -45 N / 48 N`）下 **600/600 步全存活**、左右臂反相摆动相关系数 **`r = -0.974`**（稳态 `-0.991`）。
 
 ---
 
 ## 🎬 效果展示
 
-### 一、Unitree G1 12-DoF 人形双足行走与外力推搡恢复（Week 2）
+### 一、全身 23-DoF Unitree G1 复杂地形与 MuJoCo Warp GPU 加速（Week 3）
+
+在云端 V100 上以 `Genesis 1.2.3` 4,096 并发 × 700 轮（6,881 万步，平均存活 `1,000/1,000`，手臂反相摆动协调 `96.7%`）训练出 80D 盲态全身策略 `g1_23dof_policy.onnx`（推理期**无需任何视觉或地形高程输入**），零样本迁入 **macOS 原生 MuJoCo 4.1.0 3D 起伏地形（`hfield`）**，于 `cmd_vx = 0.75 m/s` 爬坡下坡行走中依次承受 **3 次强外力骨盆推搡**（`+45 N` / `-45 N` / `48 N` 斜推），**12 秒（600/600 步）100% 稳定存活、跨越 `8.02 cm` 高程起伏稳走 `6.99 米`**，同时呈现自然拟人的左右臂反相摆动（`r = -0.974`）：
+
+![Unitree G1 23-DoF Whole-Body Rough Terrain & Push Recovery](assets/g1_23dof_rough_push.gif)
+
+> 📹 **高清 H.264 视频**：[`assets/g1_23dof_rough_push.mp4`](assets/g1_23dof_rough_push.mp4)（960×540 @ 25 FPS，含起伏地形、3D 红色外力箭头与实时高程/速度 HUD）
+
+#### 23-DoF G1 复杂地形 6 帧分镜 & 4 联全身遥测（含高程起伏与左右臂反相摆动曲线）
+
+![Unitree G1 23-DoF Rough Terrain 6-Frame Storyboard](assets/g1_23dof_filmstrip.png)
+
+![Unitree G1 23-DoF Whole-Body Telemetry](assets/g1_23dof_telemetry.png)
+
+#### V100 `mujoco_warp 4.1.0` 4,096 并发 GPU 吞吐扩展 & 1,024 并发零样本 Sim2Sim 盲测
+
+![V100 MuJoCo Warp 4.1 Scaling & 1024-World Parallel Sim2Sim](assets/g1_23dof_mjwarp_scaling.png)
+
+- **Panel A（1,060× 碰撞优化与近线性 GPU 扩展）**：原始 `g1_23dof.xml` 重复内置高面数 STL 碰撞网格导致 `mujoco_warp` 陷入网格 CCD 瓶颈（仅 `439 sim-steps/s`）；经 `train/g1_23dof_utils.py` 剥离重复 STL 碰撞体仅保留 8 个官方足底接触球与躯干球后，V100 上 64→4,096 并发近线性扩展至 **`465,723 sim-steps/s`（`116,431 ctrl-steps/s`）**；
+- **Panel B（1,024 并发跨引擎零样本 Sim2Sim）**：在 `mujoco_warp` GPU 上用 `17.99 秒` 同步完成 1,024 个不同指令（`0.40 → 0.90 m/s`）+ 随机初始关节扰动世界的 8 秒闭环仿真，**`1,024 / 1,024`（`100.0%`）全存活**，全并发平均速度误差仅 **`0.0064 m/s`（`6.4 mm/s`）**！
+
+---
+
+### 二、Unitree G1 12-DoF 人形双足行走与外力推搡恢复（Week 2）
 
 在云端 V100 上以 `Genesis 1.2.3` + `rsl-rl 6.1.0` 非对称 Actor-Critic 训练 600 轮（5,898 万步，约 11 分钟）导出 `g1_policy.onnx`，零样本迁入 **macOS 原生 MuJoCo 4.1.0** 后，于 `cmd_vx = 0.7 m/s` 行走中依次施加 **3 次强外力骨盆推搡**：
 - **Push #1（`t = 2.50–2.75 s`）**：左侧向 `+42 N`
@@ -32,7 +56,7 @@ G1 在 3 次冲击下自动加大抬脚与侧向跨步吸收动量（侧向速�
 
 ---
 
-### 二、ManiSkill 3 `PickCube-v1` 纯 RGB-D 视觉抓取（Week 2）
+### 三、ManiSkill 3 `PickCube-v1` 纯 RGB-D 视觉抓取（Week 2）
 
 采用具身智能领域经典两阶段 **Privileged State Teacher PPO → Pure 128×128 RGB-D SpatialSoftmax Online DAgger Student** 架构：
 - **测试期 100% 零特权**：Teacher 完全丢弃，策略仅接收 `128×128` 相机 RGB + 深度图与 29 维机械臂本体感知（**不含方块 3D 坐标**），通过可微 `SpatialSoftmax` 提取 2D 空间关键点完成端到端视觉伺服抓取与举升；
@@ -56,7 +80,7 @@ G1 在 3 次冲击下自动加大抬脚与侧向跨步吸收动量（侧向速�
 
 ---
 
-### 三、Unitree Go2 四足行走与外力推搡恢复（Week 1）
+### 四、Unitree Go2 四足行走与外力推搡恢复（Week 1）
 
 在 `Genesis (CUDA)` 中以 4,096 并发仅用 **3 分 10 秒** 训出 `go2_policy.onnx`，零样本迁入 macOS 原生 `MuJoCo 4.1.0`，于 `cmd_vx = 0.8 m/s` 行走中承受 3 次外力冲击（`+45 N` / `-45 N` / 斜向 `(-35 N, +25 N)`），**12 秒全程 0 摔倒、稳走 9.07 米**（跟踪精度 98.0%–98.9%）：
 
@@ -71,6 +95,17 @@ G1 在 3 次冲击下自动加大抬脚与侧向跨步吸收动量（侧向速�
 ---
 
 ## 📊 全量量化验收指标汇总
+
+### 全身 23-DoF Unitree G1 三引擎交叉验证（Genesis V100 ↔ MuJoCo Warp V100 ↔ MuJoCo Mac）
+| 测试场景 | 仿真引擎 | 存活情况 | 稳态速度 `vx` / 误差 | 相对地形高度 `z-h` | 左右臂反相相关 `r` |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| 起伏地形 `(0.7, 0.0)` [训练同引擎] | Genesis 1.2.3 (V100, 4,096 并发) | ✅ `100.0%` | `0.6840 m/s` | `0.7604 m` | 摆幅 `0.158 rad` |
+| 1,024 并发指令扫频 `(0.4→0.9 m/s)` | **MuJoCo Warp 4.1 (V100 GPU)** | ✅ **`1024 / 1024`** | **MAE `0.0064 m/s`** | `0.7623 m` | `17.99 s` 跑完 8s×1024 |
+| 起伏地形 `hfield` `(0.7, 0.0)` | MuJoCo 4.1.0 (Mac) | ✅ `500 / 500` | **`0.6777 m/s`**（跨引擎差 `0.9%`） | `0.7590 m` | **`-0.9886`** |
+| 起伏地形 `hfield` `(0.9, 0.0)` | MuJoCo 4.1.0 (Mac) | ✅ `500 / 500` | **`0.8898 m/s`**（`98.9%`） | `0.7529 m` | **`-0.9926`** |
+| 起伏地形 `hfield` `(0.6, 0.4)` 转向 | MuJoCo 4.1.0 (Mac) | ✅ `500 / 500` | `0.5746 m/s` | `0.7626 m` | **`-0.9890`** |
+| 平地 `(0.7, 0.0)` | MuJoCo 4.1.0 (Mac) | ✅ `500 / 500` | **`0.6933 m/s`**（`99.0%`） | `0.7607 m` | **`-0.9907`** |
+| 起伏地形 `(0.75)` + 3 次推搡 (`+45/-45/48N`) | MuJoCo 4.1.0 (Mac) | ✅ **`600 / 600`** | `0.6473 m/s`（行走 `6.99 m`） | `0.7552 m` | **`-0.9743`** |
 
 ### Unitree G1 12-DoF 跨引擎 Sim2Sim 盲测（Genesis V100 → MuJoCo 4.1.0 Mac）
 | 测试场景 `(cmd_vx, cmd_wz)` | 仿真引擎 | 存活步数 | 稳态前向速度 `vx` | 稳态骨盆高度 `z` | 位移 |
@@ -101,25 +136,36 @@ OmniEmbodiedAISimulation/
 │   ├── requirements-v100.txt              # 云端 Linux + V100 32GB (CUDA 12.4) 全栈训练依赖
 │   └── requirements-mac-arm64.txt         # 本地 macOS Apple Silicon (arm64) 仿真与渲染依赖
 ├── scripts/
-│   └── download_g1_assets.sh              # 一键拉取 Unitree 官方 G1 12-DoF MJCF + 27 STL 网格
+│   └── download_g1_assets.sh              # 一键拉取 Unitree 官方 G1 12-DoF & 23-DoF MJCF + STL 网格
 ├── train/
 │   ├── go2_env.py                         # Unitree Go2 GPU 向量化环境（Genesis + rsl-rl 6.1）
 │   ├── go2_train.py                       # Go2 4,096 并发 PPO + W&B 日志 + ONNX 导出
 │   ├── g1_env.py                          # Unitree G1 12-DoF 非对称 AC 环境（相位时钟 + 接触/抬脚奖励）
-│   └── g1_train.py                        # G1 4,096 并发 PPO + W&B 日志 + ONNX 导出
+│   ├── g1_train.py                        # G1 12-DoF 4,096 并发 PPO + W&B 日志 + ONNX 导出
+│   ├── g1_23dof_utils.py                  # G1 23-DoF STL 碰撞清洗器（1,060x Warp 提速）与统一复杂地形生成
+│   ├── g1_23dof_env.py                    # 全身 23-DoF 起伏地形环境（80D 盲态 Actor / 108D 地形扫描 Critic）
+│   └── g1_23dof_train.py                  # 23-DoF G1 4,096 并发 PPO + W&B 日志 + ONNX 导出
 ├── sim/
 │   ├── go2_sim2sim_mujoco.py              # Go2 原生 MuJoCo 4.1.0 Sim2Sim 验证与 3D 交互查看器
 │   ├── render_push_showcase.py            # Go2 推搡恢复视频/分镜/遥测复现脚本
 │   ├── g1_sim2sim_mujoco.py               # G1 12-DoF 原生 MuJoCo 4.1.0 Sim2Sim 与 mjpython 3D 查看器
-│   └── render_g1_showcase.py              # G1 推搡恢复视频/分镜/步态遥测复现脚本
+│   ├── render_g1_showcase.py              # G1 12-DoF 推搡恢复视频/分镜/步态遥测复现脚本
+│   ├── g1_23dof_sim2sim_mujoco.py         # G1 23-DoF 起伏地形/平地原生 MuJoCo Sim2Sim 与 mjpython 查看器
+│   ├── render_g1_23dof_showcase.py        # G1 23-DoF 起伏地形 + 外力推搡视频/分镜/全身遥测复现脚本
+│   └── g1_23dof_mujoco_warp_eval.py       # V100 MuJoCo Warp 4.1 64~4,096 并发吞吐与 1,024 并发 Sim2Sim
 ├── manipulation/
 │   ├── pickcube_rgbd_ppo.py               # ManiSkill 3 PickCube-v1 纯 RGB-D 直训 PPO 基线
 │   └── pickcube_rgbd_dagger.py            # 两阶段 State-PPO Teacher -> 128x128 RGB-D DAgger Student + W&B
 ├── checkpoints/
 │   ├── go2_policy.onnx                    # Unitree Go2 已验证 ONNX 策略（741 KB, opset 17）
 │   ├── g1_policy.onnx                     # Unitree G1 12-DoF 已验证 ONNX 策略（745 KB, opset 17）
+│   ├── g1_23dof_policy.onnx               # Unitree G1 23-DoF 全身复杂地形 ONNX 策略（816 KB, opset 17）
 │   └── pickcube_rgbd_student.pt           # ManiSkill 3 纯 128x128 RGB-D 视觉抓取权重（1.1 MB）
 └── assets/
+    ├── g1_23dof_rough_push.{gif,mp4}
+    ├── g1_23dof_filmstrip.png
+    ├── g1_23dof_telemetry.png
+    ├── g1_23dof_mjwarp_scaling.png
     ├── g1_push_recovery.{gif,mp4}
     ├── g1_sim2sim_filmstrip.png
     ├── g1_sim2sim_telemetry.png
@@ -163,7 +209,32 @@ pip install -r configs/requirements-mac-arm64.txt
 
 所有训练脚本均内置 `--wandb_project OmniEmbodiedAISimulation --wandb_mode online|offline|disabled`，自动记录训练/测试 Loss、Reward、RL 过程观察量（`is_grasped`、末端/目标距离、质心高度、动作标准差等）以及 RGB-D 传感器快照与测试视频。若训练机出网受限，可传 `--wandb_mode offline`，训练结束后在联网终端执行 `wandb sync <offline-run-dir>` 一键上云。
 
-### 1. Unitree G1 12-DoF 人形双足行走
+### 1. 全身 23-DoF Unitree G1 复杂地形与 MuJoCo Warp
+```bash
+# Step 1: 下载官方 G1 12-DoF & 23-DoF MJCF 与全部 STL 网格
+bash scripts/download_g1_assets.sh assets_robots/g1_description
+
+# Step 2 (云端 V100): 4,096 并发起伏地形非对称 AC 训练 + W&B 日志 + ONNX 导出
+conda activate embodied-v100
+python train/g1_23dof_train.py \
+    --mjcf assets_robots/g1_description/g1_23dof.xml \
+    --num_envs 4096 --max_iterations 700 --rough_scale 1.0 \
+    --log_dir logs/g1_23dof_rough_4096 --wandb_mode online
+
+# Step 3 (云端 V100): 运行 MuJoCo Warp 4.1 64~4,096 并发吞吐与 1,024 并发零样本 Sim2Sim
+python sim/g1_23dof_mujoco_warp_eval.py \
+    --mjcf assets_robots/g1_description/g1_23dof.xml \
+    --onnx checkpoints/g1_23dof_policy.onnx --out_dir assets
+
+# Step 4 (本地 Mac): 原生 MuJoCo 4.1.0 3D 起伏地形交互仿真（Ctrl+右键拖动可实时推搡！）
+conda activate embodied-mac
+mjpython sim/g1_23dof_sim2sim_mujoco.py \
+    --mjcf assets_robots/g1_description/g1_23dof.xml \
+    --onnx checkpoints/g1_23dof_policy.onnx \
+    --terrain rough --cmd_vx 0.75 --duration_s 20.0 --viewer
+```
+
+### 2. Unitree G1 12-DoF 人形双足行走
 ```bash
 # Step 1: 下载官方 G1 12-DoF MJCF 与 27 个 STL 网格（不污染仓库体积）
 bash scripts/download_g1_assets.sh assets_robots/g1_12dof
