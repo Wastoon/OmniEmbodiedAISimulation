@@ -1,0 +1,20 @@
+# Local macOS Apple Silicon (arm64, M1/M2/M3/M4)
+# Create a native arm64 conda env first (avoid Rosetta osx-64):
+#   CONDA_SUBDIR=osx-arm64 conda create -n embodied-mac python=3.11 -y
+#   conda activate embodied-mac
+#   conda config --env --set subdir osx-arm64
+#   pip install -r configs/requirements-mac-arm64.txt
+
+torch>=2.6.0
+torchvision
+genesis-world>=1.2.3
+mujoco==4.1.0
+rsl-rl-lib==6.1.0
+gymnasium>=1.0.0
+onnx>=1.17.0
+onnxruntime>=1.20.0
+tensorboard
+imageio
+imageio-ffmpeg
+matplotlib
+pillow
