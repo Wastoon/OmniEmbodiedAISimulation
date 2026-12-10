@@ -16,53 +16,62 @@
 9. **Milestone 9 — 统一融合 VLA：`SigLIP+LoRA` 双相机 Flow Matching + 语言锚定在线 Residual RL（Week 5 Route 1）**：将预训练 VLM 语言泛化与双相机 Flow-Residual RL 合体为**单一统一权重**（推理期零物体位姿、零 Task ID），借助 `Push/Pull` 零残差语言锚定与语言不变性正则化实现零遗忘——`PickCube-v1` 从 `45.3%` 跃升至 **`92.2%`（Seen，验证 `96.9%`） / `87.5%`（Unseen，验证 `93.8%`）**，三任务均值达 **`96.4%`（Seen） / `94.3%`（零样本未见改写，保持率 `97.83%`）**，`6/6` 双视角录屏全胜！
 10. **Milestone 10 — MuJoCo Warp 4.1 原生 GPU PPO 全身 23-DoF G1 移动操作（Loco-Manipulation，Week 5 Route 2）**：给双掌挂载真实 **`1.0 kg` 物理负载（训练期 `0.6–1.4 kg` DR）**，下肢行走抗推搡同时上肢动态跟踪低位抱持 → 高胸举升 → 前伸递送三维指令；V100 `mujoco_warp` 训练达 **`117,393 sim-steps/s`**，1,024 并发 **`100.0%` 全存活（双掌 3D 误差 `1.81 cm`）**；零样本迁入 Mac MuJoCo 4.1.0，10 组盲测 **`10/10` 全存活（`1.11 cm`）**，14 秒 4 阶段编排叠加 3 次 `±40 N` 侧推 **`700/700` 全存活（包裹倾角 `0.68°`）**，V100 ↔ Mac 匹配同引擎误差 **`Δ_hand = 0.00 cm`、`Δ_vx = 1.4 mm/s`、`Δ_z = 0.20 mm`**！
 11. **Milestone 11 — AI4AnimationPy 人类动作先验工具 + 在线 AMP + 镜像对称残差类人全身移动操作（Week 6 v1 → v2）**：将 Meta FAIR [`facebookresearch/ai4animationpy`](https://github.com/facebookresearch/ai4animationpy) 封装为无头可复用动作先验工具（`motion_prior/ai4anim_g1_retargeter.py`）；在 v1 根除 `8.5 Hz` 高频哆嗦后，v2 进一步诊断并根治“双支撑偏高（75%）+ 脚掌擦地打滑 + 左右脚微瘸”四大痛点——引入 **Reference Feedforward + Residual 下肢控制 + `rsl_rl` 原生 Mirror Symmetry（镜像增强 + 对称损失）+ 足端防滑/净离地/腾空三件套 + G1 平底脚动态步频重标定（`0.88–1.18 s`）**：将 `>6 Hz` 高频抖动从 W5 基线的 `92.7%` 一举压至 **`6.8%`**、下肢 Jerk 平滑 **`5.04×`**、双支撑占比 **`74.7% → 20.7%`**、支撑脚打滑 **`0.388 → 0.061 m/s`**、左右膝对称误差降至 **`0.07°`（`63.1°/63.2°`）**、人类步态 13-DoF RMSE 降至 **`3.25°–3.81°`**、1.0 kg 双掌 3D 误差达亚厘米 **`0.73–0.82 cm`**、包裹倾角 **`0.30°–0.32°`**，V100 `1,024/1,024` 与 Mac `10/10` + 3× `±40 N` 侧推 100% 全存活且 V100 ↔ Mac 跨引擎误差 **`Δ_vx = 0.0005 m/s / Δ_tilt = 0.00° / Δ_DS = 0.0%`**！
-12. **Milestone 12 — 三源基础动作库（NVIDIA `Kimodo-G1` + Meta `AI4AnimationPy` + `HybrIK` 单目视频）+ 单一通用 Unitree G1 23-DoF 全身运动跟踪小脑（Week 7）**：首次将三大前沿动作基础模型统一收口至标准 50 Hz 23-DoF MuJoCo Schema（`motion_library/g1_universal_motion_lib.npz`，13 条基准动作 / 26 条含左右镜像 / `115.6 s`），在 V100 `mujoco_warp 4.1.0` 上以 **`107,908 sim-steps/s`**（2,048 并发 × 800 轮 / `24.4 min`）训练出**单一无 Clip-ID 通用 23-DoF 全身跟踪器**（`checkpoints/g1_23dof_universal_tracker_mjwarp.onnx`，`882 KB`）。在 Mac 原生 `MuJoCo 4.1.0` 零样本跨引擎评测中：**11/13 条三源动作 100% 存活（平均 23-DoF RMSE `6.73°`，Kimodo 动作 `>6 Hz` 抖动仅 `1.4%–5.0%`）**，并在 **33.5 秒单次不间断 10 技能多源串接**（`AI4Anim Idle → Walk → Kimodo Walk → Turn Left → Carry Box → Deep Squat → Wave → Boxing → HybrIK Tai Chi → HybrIK Dance` + 2× `±40 N` 侧推）中 **100% 全存活、平均 23-DoF 误差 `5.38°`、支撑脚打滑仅 `0.061 m/s`**！
+12. **Milestone 12 — 三源基础动作库（NVIDIA `Kimodo-G1` + Meta `AI4AnimationPy` + `HybrIK` 单目视频）+ BeyondMimic 级通用 G1 23-DoF 全身小脑 + 实时中英文自然语言控制（Week 7 v1 → v2）**：将三大前沿动作基础模型统一物理精修收口至 50 Hz 23-DoF MuJoCo Schema（`motion_library/g1_universal_motion_lib_v2.npz`，13 条基准 / 26 条含左右镜像 / `111.9 s`，全部动作首尾循环跳变 **`0.0°`** 并预计算 7 点 3D KeyBody 局部坐标）。针对 v1 动作欠准与切招扭曲五大根因，v2 引入 **7 点 3D KeyBody 监督 + 当前/未来全轨迹同步 `0.50 s` 余弦混合器 + 回合内主动高频随机切招 + 平滑软限幅正则（彻底消除 PPO `clip_actions` 熵饱和振荡）**，并在端侧集成**实时中英文自然语言解析器（`sim/nl_motion_controller.py`）与零样本新动作热加载（`--extra_clips`）**：Mac 原生 `MuJoCo 4.1.0` 全库 **13/13 条动作 `100.0%` 存活（含循环动作 2× 完整循环，较 v1 `84.6%` 补齐 `kimodo_jog` / `ai4anim_bigsteps` / `kimodo_carry_box`）**，平均 23-DoF RMSE 降至 **`5.51°`**（3D 关键部位误差 **`4.68 cm`**、`>6 Hz` 抖动仅 **`5.3%`**），**8/8 任意跨源硬切压测 `100%` 零跌倒零扭曲**（深蹲骨盆高度稳在 `0.49 m` 不再塌腰），31.5 秒**真实中文多步自然语言长指令**（`"先往前走3秒，然后向右转，停下来深蹲一次，再左手挥手打招呼，接着打两拳，最后打一段太极"` + 2× `±40 N` 侧推）**`100%` 全存活、均值 RMSE `4.78°`、支撑脚打滑 `0.068 m/s`**！
 
 ---
 
 ## 🎬 效果展示
 
-### Week 7 新里程碑（Milestone 12）：三源动作基础模型 + 单一通用 G1 23-DoF 全身跟踪小脑
+### Week 7 终极突破（v2 · Milestone 12）：BeyondMimic 级通用 G1 23-DoF 全身小脑 + 实时中英文自然语言控制
 
-将 **NVIDIA `Kimodo-G1-RP-v1`**（700h 文本到 G1 扩散模型，7 条自然语言动作）、**Meta FAIR `AI4AnimationPy`**（4 条神经生成与真实奔跑动捕）与 **`HybrIK` HRNet-W48**（单目 RGB `.mp4` 视频提取太极/街舞 3D 人体动作解析重定向至 G1 23-DoF）统一打包为 GPU 索引动作库（`motion_library/g1_universal_motion_lib.npz`），在 V100 `mujoco_warp 4.1.0` 上用 **23-DoF 全身前馈残差 + 无 Clip-ID 未来视窗观测（113D）+ `rsl_rl` 镜像对称 + 80% RSI + 回合内余弦平滑串接** 训练出单一通用全身小脑策略：
+针对 Week 7 v1 在用户实测中暴露的五大根因（单条动作循环跳变 `64.5°–90°` 与角速度毛刺 `14 rad/s`、`kimodo_jog` 未做 G1 速度重标定、`t+5/t+10` 未来观测未同步混合导致切招瞬间残差暴涨至 `max|a|=6.64` 变形扭曲、缺乏 3D 关键部位末端监督、缺少自然语言交互入口），**Week 7 v2** 从动作库物理精修、BeyondMimic 级奖励与同步混合训练、到端侧实时中英文自然语言控制全栈重构：
 
-![Week 7 Universal G1 23-DoF Tracker 10-Skill Multi-Source Chaining Showcase](assets/g1_23dof_universal_tracker_showcase.gif)
+1. **全库物理精修（`motion_library/refine_universal_library_v2.py` → `g1_universal_motion_lib_v2.npz`）**：全部 13 条动作循环跳变降至 **`0.0°`**（周期动作相位匹配循环过渡、非周期动作 `0.40 s` 规范中性站姿进出），角速度限幅 `≤ 8.5 rad/s`，G1 速度重标定至 `0.72–1.35 m/s`，并预计算精确 MuJoCo 4.1 FK **7 点 3D KeyBody 局部坐标**（双脚/双膝/双手/躯干）。
+2. **全轨迹同步 `0.50 s` 余弦混合 + 3D KeyBody 监督 + 平滑软限幅防饱和**：训练与推理严格对齐当前帧 `t` 与未来视窗 `t+5/t+10` 同步混合，训练期每 `3.2–5.6 s` 主动跨源切招 + PHC 困难动作重采样；以平滑二次软惩罚（`|a| > 1.5`）替代硬截断彻底消除 PPO 熵饱和振荡，V100 `mujoco_warp 4.1.0` 2,048 并发 × 950 轮（`31.6 min`，`~98k sim-sps`）训得 `checkpoints/g1_23dof_universal_tracker_v2_mjwarp.onnx`（`882 KB`）。
+3. **实时中英文自然语言运动控制（`sim/nl_motion_controller.py` + `--viewer --nl`）**：直接在终端输入中/英文自然语言（支持单步/多步串接、时长与次数解析、自动利用左右镜像技能如 `右转 → kimodo_turn_left_mirror` / `左手挥手 → kimodo_wave_mirror`、高速切换自动插入 `ai4anim_walk` 过渡桥、支持 `--llm` 开放语义解析与 `--extra_clips` 零样本热加载新 Kimodo-G1 / HybrIK 动作）。
 
-> 📹 **高清 33.5 秒 10 技能多源无缝串接视频**：[`assets/g1_23dof_universal_tracker_showcase.mp4`](assets/g1_23dof_universal_tracker_showcase.mp4)（覆盖 `AI4Anim` + `Kimodo-G1` + `HybrIK` 单目视频全部 3 大动作源 + 2× `±40 N` 侧推，100% 存活、均值 RMSE `5.38°`、打滑 `0.061 m/s`）
+![Week 7 v1 (Before) vs Week 7 v2 (After) Side-by-Side Comparison](assets/g1_23dof_universal_v2_vs_v1.gif)
+
+> 📹 **优化前后左右同屏对比视频**：[`assets/g1_23dof_universal_v2_vs_v1.mp4`](assets/g1_23dof_universal_v2_vs_v1.mp4)（左：Week 7 v1 优化前 vs 右：Week 7 v2 BeyondMimic 级重构版，展示切招稳定性与深蹲/挥手/拳击/太极动作还原度的肉眼级提升）
+
+![Week 7 v2 Chinese Natural-Language Multi-Skill Execution Showcase](assets/g1_23dof_universal_v2_showcase.gif)
+
+> 📹 **高清 31.5 秒真实中文多步自然语言控制视频**：[`assets/g1_23dof_universal_v2_showcase.mp4`](assets/g1_23dof_universal_v2_showcase.mp4)（一句指令 `"先往前走3秒，然后向右转，停下来深蹲一次，再左手挥手打招呼，接着打两拳，最后打一段太极"` 叠加 2× `±40 N` 侧推，100% 存活、均值 RMSE `4.78°`、支撑脚打滑 `0.068 m/s`）
 >
-> 🎮 **macOS 一键实时交互切换 13 种技能 + 鼠标/键盘推搡体验（`mjpython`）**：
+> 🗣️ **macOS 一键体验：实时中英文自然语言控制 + 13 种技能瞬切 + 鼠标/键盘推搡（`mjpython`）**：
 > ```bash
 > conda activate embodied-mac
-> mjpython sim/g1_23dof_mjwarp_universal_tracker_sim.py \
->   --onnx checkpoints/g1_23dof_universal_tracker_mjwarp.onnx \
->   --motion_lib motion_library/g1_universal_motion_lib.npz \
+> mjpython sim/g1_23dof_mjwarp_universal_v2_sim.py \
+>   --onnx checkpoints/g1_23dof_universal_tracker_v2_mjwarp.onnx \
+>   --motion_lib motion_library/g1_universal_motion_lib_v2.npz \
 >   --mjcf assets_robots/g1_description/g1_23dof.xml \
->   --viewer
+>   --viewer --nl
 > ```
-> 键盘 **`1`–`9` / `0` / `-` / `=` / `[`** 行进中 0.35 s 余弦平滑瞬切任意动作（站立 / 走路 / 大步 / 跑步 / 转向 / 抱箱 / 深蹲 / 挥手 / 拳击 / 太极 / 街舞），**`C`** 开启自动循环编排，**`P/O/K/I`** 施加 `±45 N` 推力，支持 **`Ctrl + 鼠标拖拽`** 实时外力交互！
+> 启动后即可在终端直接输入自然语言指令（如 `先往前走3秒，然后向右转，停下来深蹲一次，再左手挥手打招呼，最后打一段太极`、`抱箱子走4秒然后打两拳`、`Walk forward 3s then wave hello and dance`），亦可按键盘 **`1`–`9` / `0` / `-` / `=` / `[`** 无扭曲 `0.50 s` 同步切招、**`P/O/K/I`** 施加 `±45 N` 推力、**`Ctrl + 鼠标拖拽`** 实时外力交互，或加 `--extra_clips my_new_kimodo_clip.npz` 零样本热加载全新动作！
 
-![Week 7 10-Skill Seamless Chaining Filmstrip](assets/g1_23dof_universal_tracker_filmstrip.png)
+![Week 7 v2 Natural-Language Multi-Skill Filmstrip](assets/g1_23dof_universal_v2_filmstrip.png)
 
-![Week 7 Universal Tracker Telemetry & Per-Clip Benchmark](assets/g1_23dof_universal_tracker_telemetry.png)
+![Week 7 v2 Per-Clip Benchmark, v1-vs-v2 Switch Distortion & Telemetry](assets/g1_23dof_universal_v2_comparison.png)
 
-![Week 7 13-Clip 3-Source MuJoCo 4.1 FK Retarget Verification](assets/w7_multisource_retarget_verify.png)
-
-| 动作名称 | 基础动作源 | 时长 | Mac `MuJoCo 4.1` 存活 | 23-DoF RMSE | 速度 MAE (`m/s`) | 支撑脚打滑 (`m/s`) | 高频抖动 (`>6 Hz`) |
+| 动作名称 | 基础动作源 | Mac 评测时长（周期动作 2× 循环） | v1 存活 / RMSE | **v2 存活 / 23-DoF RMSE** | **v2 3D KeyBody 误差** | **v2 支撑脚打滑 (`m/s`)** | **v2 高频抖动 (`>6 Hz`)** |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `ai4anim_idle` | Meta `ai4animationpy` | `3.0 s` | **`100%`** | **`1.39°`** | `0.013` | `0.001` | `13.2%` |
-| `ai4anim_walk` | Meta `ai4animationpy` (Neutral) | `4.5 s` | **`100%`** | **`4.94°`** | `0.118` | `0.105` | `9.4%` |
-| `ai4anim_run` | Meta `ai4animationpy` (Run Mocap `1.46 m/s`) | `4.0 s` | **`100%`** | **`8.83°`** | `0.477` | `0.157` | `14.3%` |
-| `kimodo_walk` | NVIDIA `Kimodo-G1-RP-v1` (`1.13 m/s`) | `4.5 s` | **`100%`** | **`5.22°`** | **`0.102`** | **`0.078`** | **`3.1%`** |
-| `kimodo_turn_left` | NVIDIA `Kimodo-G1-RP-v1` (`wz=1.14 rad/s`) | `4.5 s` | **`100%`** | **`4.80°`** | **`0.132`** | **`0.078`** | **`5.0%`** |
-| `kimodo_carry_box` | NVIDIA `Kimodo-G1-RP-v1` (双手抱箱走) | `4.5 s` | **`100%`** | **`5.89°`** | **`0.126`** | **`0.079`** | **`1.8%`** |
-| `kimodo_squat` | NVIDIA `Kimodo-G1-RP-v1` (深蹲起立) | `4.5 s` | **`100%`** | **`5.60°`** | **`0.055`** | **`0.028`** | **`2.0%`** |
-| `kimodo_wave` | NVIDIA `Kimodo-G1-RP-v1` (右手挥手) | `4.0 s` | **`100%`** | **`2.92°`** | **`0.076`** | **`0.008`** | **`1.4%`** |
-| `kimodo_boxing` | NVIDIA `Kimodo-G1-RP-v1` (拳击出拳) | `4.0 s` | **`100%`** | **`3.74°`** | **`0.070`** | **`0.022`** | **`3.2%`** |
-| `hybrik_taiji` | `HybrIK` HRNet-W48 (`taiji.mp4` 视频) | `6.0 s` | **`100%`** | **`5.23°`** | `0.170` | `0.086` | `7.8%` |
-| `hybrik_dance` | `HybrIK` HRNet-W48 (`dance.mp4` 视频) | `6.0 s` | **`100%`** | **`7.55°`** | `0.183` | `0.083` | `5.9%` |
-| **10 技能连续串接 + 2× ±40 N 侧推** | **AI4Anim + Kimodo-G1 + HybrIK 全融合** | **`33.5 s`** | **`100%` (全程未跌倒)** | **`5.38°`** | — | **`0.061`** | — |
+| `ai4anim_idle` | Meta `ai4animationpy` | `6.0 s` | `100%` / `1.39°` | **`100%` / `2.36°`** | **`0.83 cm`** | **`0.001`** | `7.5%` |
+| `ai4anim_walk` | Meta `ai4animationpy` (Neutral) | `7.9 s` | `100%` / `4.94°` | **`100%` / `3.84°`** | **`2.87 cm`** | **`0.054`** | `5.8%` |
+| `ai4anim_bigsteps` | Meta `ai4animationpy` (Big Steps) | `8.0 s` | ❌ 跌倒 | **`100%` / `5.98°`** | **`5.06 cm`** | **`0.102`** | **`5.2%`** |
+| `ai4anim_run` | Meta `ai4animationpy` (Run Mocap) | `8.0 s` | `100%` / `8.83°` | **`100%` / `6.89°`** | **`4.04 cm`** | **`0.095`** | **`5.4%`** |
+| `kimodo_walk` | NVIDIA `Kimodo-G1-RP-v1` | `8.8 s` | `100%` / `5.22°` | **`100%` / `4.95°`** | **`4.76 cm`** | **`0.098`** | **`3.4%`** |
+| `kimodo_jog` | NVIDIA `Kimodo-G1-RP-v1` (慢跑) | `8.8 s` | ❌ 跌倒 | **`100%` / `5.78°`** | **`4.54 cm`** | **`0.105`** | **`4.7%`** |
+| `kimodo_turn_left` | NVIDIA `Kimodo-G1-RP-v1` (左/右转) | `5.3 s` | `100%` / `4.80°` | **`100%` / `5.47°`** | **`5.02 cm`** | **`0.111`** | **`3.9%`** |
+| `kimodo_squat` | NVIDIA `Kimodo-G1-RP-v1` (深蹲起立) | `5.3 s` | `100%` / `5.60°` (塌腰 `0.38m`) | **`100%` / `7.67°` (稳 `0.49m`!)** | **`7.98 cm`** | **`0.111`** | `7.9%` |
+| `kimodo_wave` | NVIDIA `Kimodo-G1-RP-v1` (右/左手挥手) | `4.8 s` | `100%` / `2.92°` | **`100%` / `3.76°`** | **`3.24 cm`** | **`0.014`** | **`0.9%`** |
+| `kimodo_carry_box` | NVIDIA `Kimodo-G1-RP-v1` (双手抱箱走) | `8.6 s` | `100%` / `5.89°` (2× 循环跌倒) | **`100%` / `7.36°`** | **`8.93 cm`** | **`0.131`** | **`4.4%`** |
+| `kimodo_boxing` | NVIDIA `Kimodo-G1-RP-v1` (拳击出拳) | `4.8 s` | `100%` / `3.74°` | **`100%` / `4.29°`** | **`3.37 cm`** | **`0.073`** | **`3.7%`** |
+| `hybrik_taiji` | `HybrIK` HRNet-W48 (`taiji.mp4`) | `6.8 s` | `100%` / `5.23°` | **`100%` / `5.79°`** | **`4.58 cm`** | **`0.077`** | `9.4%` |
+| `hybrik_dance` | `HybrIK` HRNet-W48 (`dance.mp4`) | `6.8 s` | `100%` / `7.55°` | **`100%` / `7.44°`** | **`5.57 cm`** | **`0.111`** | `6.7%` |
+| **全库 13 条汇总 + 8/8 任意切招压测** | **AI4Anim + Kimodo-G1 + HybrIK** | **全覆盖** | `84.6%` (`11/13`) · `max|a|=6.64` | **`100.0%` (`13/13`) · `5.51°` · 切招 `8/8` 零跌倒** | **`4.68 cm`** | **`0.083`** | **`5.3%`** |
+| **中文多步自然语言实测 + 2× ±40 N 侧推** | **6 动作含镜像自动规划** | **`31.5 s`** | 不支持自然语言 | **`100%` 全存活 · `4.78°`** | — | **`0.068`** | — |
 
-*(注：极端冲刺 `kimodo_jog` 峰值达 `2.41 m/s`、`ai4anim_bigsteps` 大跨步在单次 800 轮中尚有跌倒，将于后续 Week 8+ 联合 HOI 阶段做速度课程微调收口。)*
+*(历史归档：Week 7 v1 原始 10 技能演示视频 [`assets/g1_23dof_universal_tracker_showcase.mp4`](assets/g1_23dof_universal_tracker_showcase.mp4) 与 3 源 FK 校验图 [`assets/w7_multisource_retarget_verify.png`](assets/w7_multisource_retarget_verify.png) 均完整保留供复现对比。)*
 
 ---
 

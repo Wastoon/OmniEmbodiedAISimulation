@@ -1,0 +1,274 @@
+{
+  "nl_command": "先往前走3秒，然后向右转，停下来深蹲一次，再左手挥手打招呼，接着打两拳，最后打一段太极",
+  "nl_plan": [
+    {
+      "clip": "ai4anim_walk",
+      "duration_s": 3.0,
+      "label_zh": "稳健前行"
+    },
+    {
+      "clip": "kimodo_turn_left_mirror",
+      "duration_s": 5.3,
+      "label_zh": "行走右转"
+    },
+    {
+      "clip": "kimodo_squat",
+      "duration_s": 5.3,
+      "label_zh": "深蹲起立"
+    },
+    {
+      "clip": "kimodo_wave_mirror",
+      "duration_s": 4.8,
+      "label_zh": "左手挥手"
+    },
+    {
+      "clip": "kimodo_boxing",
+      "duration_s": 4.8,
+      "label_zh": "拳击出拳"
+    },
+    {
+      "clip": "hybrik_taiji",
+      "duration_s": 6.8,
+      "label_zh": "太极拳(视频)"
+    }
+  ],
+  "nl_demo_duration_s": 31.5,
+  "nl_demo_survived_with_2x40N_pushes": true,
+  "nl_demo_mean_q23_rmse_deg": 4.78,
+  "nl_demo_mean_stance_slip_mps": 0.068,
+  "mac_per_clip_mean_survival": 1.0,
+  "mac_per_clip_mean_q23_rmse_deg": 5.51,
+  "mac_per_clip_mean_keybody_cm": 4.68,
+  "switch_test_survival": 1.0,
+  "switch_test_mean_max_joint_err_deg": 28.57,
+  "switch_test_max_act": 3.0,
+  "per_clip": [
+    {
+      "clip_name": "ai4anim_idle",
+      "source": "facebookresearch/ai4animationpy",
+      "duration_s": 6.0,
+      "survived": true,
+      "q23_rmse_deg": 2.36,
+      "max_joint_err_deg": 7.2,
+      "keybody_3d_err_cm": 0.83,
+      "vel_xy_mae_mps": 0.006,
+      "stance_slip_mps": 0.001,
+      "max_abs_act": 0.66,
+      "hf_gt6hz_pct": 7.55
+    },
+    {
+      "clip_name": "ai4anim_walk",
+      "source": "facebookresearch/ai4animationpy (Neutral)",
+      "duration_s": 7.56,
+      "survived": true,
+      "q23_rmse_deg": 3.84,
+      "max_joint_err_deg": 28.5,
+      "keybody_3d_err_cm": 2.87,
+      "vel_xy_mae_mps": 0.195,
+      "stance_slip_mps": 0.054,
+      "max_abs_act": 3.0,
+      "hf_gt6hz_pct": 5.81
+    },
+    {
+      "clip_name": "ai4anim_bigsteps",
+      "source": "facebookresearch/ai4animationpy (BigSteps)",
+      "duration_s": 6.44,
+      "survived": true,
+      "q23_rmse_deg": 5.98,
+      "max_joint_err_deg": 37.2,
+      "keybody_3d_err_cm": 5.06,
+      "vel_xy_mae_mps": 0.29,
+      "stance_slip_mps": 0.102,
+      "max_abs_act": 3.0,
+      "hf_gt6hz_pct": 5.23
+    },
+    {
+      "clip_name": "ai4anim_run",
+      "source": "facebookresearch/ai4animationpy (run1_subject2.npz mocap)",
+      "duration_s": 6.4,
+      "survived": true,
+      "q23_rmse_deg": 6.89,
+      "max_joint_err_deg": 34.9,
+      "keybody_3d_err_cm": 4.04,
+      "vel_xy_mae_mps": 0.241,
+      "stance_slip_mps": 0.095,
+      "max_abs_act": 3.0,
+      "hf_gt6hz_pct": 5.37
+    },
+    {
+      "clip_name": "kimodo_walk",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "duration_s": 6.24,
+      "survived": true,
+      "q23_rmse_deg": 4.95,
+      "max_joint_err_deg": 25.1,
+      "keybody_3d_err_cm": 4.76,
+      "vel_xy_mae_mps": 0.197,
+      "stance_slip_mps": 0.098,
+      "max_abs_act": 3.0,
+      "hf_gt6hz_pct": 3.35
+    },
+    {
+      "clip_name": "kimodo_jog",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "duration_s": 4.88,
+      "survived": true,
+      "q23_rmse_deg": 5.78,
+      "max_joint_err_deg": 33.6,
+      "keybody_3d_err_cm": 4.54,
+      "vel_xy_mae_mps": 0.255,
+      "stance_slip_mps": 0.105,
+      "max_abs_act": 3.0,
+      "hf_gt6hz_pct": 4.69
+    },
+    {
+      "clip_name": "kimodo_turn_left",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "duration_s": 5.28,
+      "survived": true,
+      "q23_rmse_deg": 5.47,
+      "max_joint_err_deg": 28.5,
+      "keybody_3d_err_cm": 5.02,
+      "vel_xy_mae_mps": 0.214,
+      "stance_slip_mps": 0.111,
+      "max_abs_act": 3.0,
+      "hf_gt6hz_pct": 3.93
+    },
+    {
+      "clip_name": "kimodo_squat",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "duration_s": 5.28,
+      "survived": true,
+      "q23_rmse_deg": 7.67,
+      "max_joint_err_deg": 26.0,
+      "keybody_3d_err_cm": 7.98,
+      "vel_xy_mae_mps": 0.123,
+      "stance_slip_mps": 0.111,
+      "max_abs_act": 3.0,
+      "hf_gt6hz_pct": 7.88
+    },
+    {
+      "clip_name": "kimodo_wave",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "duration_s": 4.78,
+      "survived": true,
+      "q23_rmse_deg": 3.76,
+      "max_joint_err_deg": 11.6,
+      "keybody_3d_err_cm": 3.24,
+      "vel_xy_mae_mps": 0.072,
+      "stance_slip_mps": 0.014,
+      "max_abs_act": 1.9,
+      "hf_gt6hz_pct": 0.95
+    },
+    {
+      "clip_name": "kimodo_carry_box",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "duration_s": 7.04,
+      "survived": true,
+      "q23_rmse_deg": 7.36,
+      "max_joint_err_deg": 55.4,
+      "keybody_3d_err_cm": 8.93,
+      "vel_xy_mae_mps": 0.267,
+      "stance_slip_mps": 0.131,
+      "max_abs_act": 3.0,
+      "hf_gt6hz_pct": 4.43
+    },
+    {
+      "clip_name": "kimodo_boxing",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "duration_s": 4.78,
+      "survived": true,
+      "q23_rmse_deg": 4.29,
+      "max_joint_err_deg": 17.5,
+      "keybody_3d_err_cm": 3.37,
+      "vel_xy_mae_mps": 0.165,
+      "stance_slip_mps": 0.073,
+      "max_abs_act": 3.0,
+      "hf_gt6hz_pct": 3.68
+    },
+    {
+      "clip_name": "hybrik_taiji",
+      "source": "jeffffffli/HybrIK (HRNet-W48 video->3D SMPL->G1)",
+      "duration_s": 6.78,
+      "survived": true,
+      "q23_rmse_deg": 5.79,
+      "max_joint_err_deg": 25.2,
+      "keybody_3d_err_cm": 4.58,
+      "vel_xy_mae_mps": 0.132,
+      "stance_slip_mps": 0.077,
+      "max_abs_act": 3.0,
+      "hf_gt6hz_pct": 9.43
+    },
+    {
+      "clip_name": "hybrik_dance",
+      "source": "jeffffffli/HybrIK (HRNet-W48 video->3D SMPL->G1)",
+      "duration_s": 6.78,
+      "survived": true,
+      "q23_rmse_deg": 7.44,
+      "max_joint_err_deg": 32.3,
+      "keybody_3d_err_cm": 5.57,
+      "vel_xy_mae_mps": 0.223,
+      "stance_slip_mps": 0.111,
+      "max_abs_act": 3.0,
+      "hf_gt6hz_pct": 6.68
+    }
+  ],
+  "switch_stress_test": [
+    {
+      "pair": "ai4anim_idle -> kimodo_walk",
+      "fell": false,
+      "max_abs_act": 3.0,
+      "max_joint_err_deg": 24.1,
+      "min_pz_m": 0.72
+    },
+    {
+      "pair": "kimodo_walk -> kimodo_squat",
+      "fell": false,
+      "max_abs_act": 3.0,
+      "max_joint_err_deg": 23.8,
+      "min_pz_m": 0.49
+    },
+    {
+      "pair": "kimodo_squat -> kimodo_wave",
+      "fell": false,
+      "max_abs_act": 3.0,
+      "max_joint_err_deg": 41.8,
+      "min_pz_m": 0.59
+    },
+    {
+      "pair": "kimodo_wave -> kimodo_boxing",
+      "fell": false,
+      "max_abs_act": 3.0,
+      "max_joint_err_deg": 21.3,
+      "min_pz_m": 0.74
+    },
+    {
+      "pair": "kimodo_boxing -> hybrik_taiji",
+      "fell": false,
+      "max_abs_act": 3.0,
+      "max_joint_err_deg": 19.5,
+      "min_pz_m": 0.76
+    },
+    {
+      "pair": "hybrik_taiji -> hybrik_dance",
+      "fell": false,
+      "max_abs_act": 3.0,
+      "max_joint_err_deg": 29.5,
+      "min_pz_m": 0.67
+    },
+    {
+      "pair": "ai4anim_walk -> ai4anim_run",
+      "fell": false,
+      "max_abs_act": 3.0,
+      "max_joint_err_deg": 42.5,
+      "min_pz_m": 0.64
+    },
+    {
+      "pair": "kimodo_turn_left -> kimodo_squat",
+      "fell": false,
+      "max_abs_act": 3.0,
+      "max_joint_err_deg": 26.1,
+      "min_pz_m": 0.49
+    }
+  ]
+}
