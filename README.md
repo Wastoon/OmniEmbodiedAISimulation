@@ -2,7 +2,9 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成八大核心里程碑（Week 1 ~ Week 4 全面闭环）：
+本项目已完成**十大核心里程碑（Week 1 ~ Week 5 全栈闭环）**，并配套完整量化基准表与技术复盘长文：
+> 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
+
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
 2. **Milestone 2 — Unitree G1 12-DoF 人形双足行走（Week 2）**：非对称 Actor-Critic（47D 盲态 Actor / 50D 特权 Critic）+ 0.8s 交替步态相位时钟 → MuJoCo 4.1.0 一次零样本跨引擎迁移（`cmd_vx=0.7` 误差仅 1.7%，质心误差仅 0.6 mm，3 次 +42 N / -42 N / 45 N 推搡 600/600 步全存活）。
 3. **Milestone 3 — ManiSkill 3 `PickCube-v1` 纯 RGB-D 视觉抓取（Week 2）**：两阶段 **State-PPO Teacher → 128×128 RGB-D SpatialSoftmax Online DAgger Student**，测试阶段完全丢弃 Teacher 与方块位姿，64 并发零特权闭环评估达到 **`100.0%` `success_once` 与 `100.0%` `success_at_end`**（对比纯直训 RGB-D PPO 基线 `14.1%`）。
@@ -11,10 +13,50 @@
 6. **Milestone 6 — 预训练 VLM（SigLIP-Base）+ PEFT LoRA 三任务 VLA 与零样本未见语言指令泛化（Week 4 Direction A）**：在 V100 32GB 上接入真实预训练视觉-语言骨干 `google/siglip-base-patch16-224` + **PEFT LoRA (`r=16`, 仅微调 1.28% ViT 参数)** + 深度几何融合，扩展至 **3 任务**（`PickCube-v1` + `PushCube-v1` + `PullCube-v1`，750 条零物体位姿 RGB-D 演示集），并在完全未见同义改写指令（零词面重叠）上评测：**SigLIP+LoRA 将三任务均值从 Frozen SigLIP 的 `49.5%` 跃升至 `81.2%`（Seen，+31.8 pp）与 `80.2%`（Zero-Shot Unseen，+32.3 pp，零样本保持率 `98.7%`）**！
 7. **Milestone 7 — `PickCube-v1` 精度攻坚：双相机（Base + Wrist）Diffusion / Flow Matching + 在线 Residual RL（Week 4 Direction C）**：系统攻克 Week 3 单相机 Diffusion Policy 仅 `7.8%` 的抓取瓶颈——先通过 `panda_wristcam` 双相机（全局 Base + 腕部手眼 Wrist RGB-D）+ `SpatialSoftmax` 将离线 Diffusion Policy 拉升 **9.6×** 至 **`75.0%`**、将 4 步 ODE Rectified Flow Matching 拉升至 **`73.4%`**（动作抖动骤降 2.45×），再在冻结 Flow 先验上叠加零初始化在线 **Residual PPO（仅 176k 步 / 6.2 分钟）**，一举将全新测试种子成功率推至 **`96.9% / 96.9%`（`62/64`）**，录屏 3/3 全胜！
 8. **Milestone 8 — MuJoCo Warp 4.1 原生 GPU PPO 爬/下 7 级台阶（零跨引擎 Sim2Sim 域差，Week 4 Direction B）**：彻底摆脱 Genesis 跨引擎链路，直接在 V100 **`mujoco_warp 4.1.0`** 内以零拷贝 `wp.to_torch` 运行 2,048 并发原生 `rsl-rl` GPU PPO（`450` 轮 / `8,847 万` 物理步 / `70.4k sim-steps/s`，`20m56s`），23-DoF G1 结合 9 点前向高程轮廓与抗偏航 Reward-Hacking 约束（`|yaw| < 40°` + 世界 `+x` 速度跟踪）：V100 2,048 并发 **`88.3%`（`1,809/2,048`）登顶 `+31.5 cm` 平台**；零样本迁入 Mac 原生 MuJoCo 4.1.0 同款 7 级上行→平台→7 级下行楼梯，10 轮测试 **`8/10` 全程通关（`10.1–11.7 m`）**，跨引擎稳态速度仅差 **`0.5%`（`3 mm/s`）**，左右臂反相 **`r = -0.9735`**！
+9. **Milestone 9 — 统一融合 VLA：`SigLIP+LoRA` 双相机 Flow Matching + 语言锚定在线 Residual RL（Week 5 Route 1）**：将预训练 VLM 语言泛化与双相机 Flow-Residual RL 合体为**单一统一权重**（推理期零物体位姿、零 Task ID），借助 `Push/Pull` 零残差语言锚定与语言不变性正则化实现零遗忘——`PickCube-v1` 从 `45.3%` 跃升至 **`92.2%`（Seen，验证 `96.9%`） / `87.5%`（Unseen，验证 `93.8%`）**，三任务均值达 **`96.4%`（Seen） / `94.3%`（零样本未见改写，保持率 `97.83%`）**，`6/6` 双视角录屏全胜！
+10. **Milestone 10 — MuJoCo Warp 4.1 原生 GPU PPO 全身 23-DoF G1 移动操作（Loco-Manipulation，Week 5 Route 2）**：给双掌挂载真实 **`1.0 kg` 物理负载（训练期 `0.6–1.4 kg` DR）**，下肢行走抗推搡同时上肢动态跟踪低位抱持 → 高胸举升 → 前伸递送三维指令；V100 `mujoco_warp` 训练达 **`117,393 sim-steps/s`**，1,024 并发 **`100.0%` 全存活（双掌 3D 误差 `1.81 cm`）**；零样本迁入 Mac MuJoCo 4.1.0，10 组盲测 **`10/10` 全存活（`1.11 cm`）**，14 秒 4 阶段编排叠加 3 次 `±40 N` 侧推 **`700/700` 全存活（包裹倾角 `0.68°`）**，V100 ↔ Mac 匹配同引擎误差 **`Δ_hand = 0.00 cm`、`Δ_vx = 1.4 mm/s`、`Δ_z = 0.20 mm`**！
 
 ---
 
 ## 🎬 效果展示
+
+### Week 5 全景总览 & 两大前沿融合突破（M9 统一融合 VLA · M10 全身移动操作）
+
+![OmniEmbodiedAISimulation Full-Stack Benchmark Overview](assets/omni_benchmark_overview.png)
+
+![6 Critical Embodied AI Engineering Pitfalls & Quantified Impact](assets/omni_pitfalls_impact.png)
+
+#### Milestone 9：统一融合 VLA — `SigLIP+LoRA` 双相机 Flow Matching + 语言锚定在线 Residual RL（`96.4%` Seen / `94.3%` Zero-Shot Unseen）
+
+将预训练 `SigLIP-Base + PEFT LoRA (r=16)` 与 `Base + Wrist` 双相机 `SpatialSoftmax` 4 步 `Rectified Flow Matching`、语言锚定零初始化在线 `Residual PPO` 合体为**单一统一模型**（推理期零物体位姿、零 Task ID），实现零遗忘与高精密抓取双突破：
+
+![Week 5 Unified SigLIP+LoRA Dual-Cam Flow + Residual RL Showcase](assets/w5_vla_siglip_dualcam_showcase.gif)
+
+> 📹 **高清双视角 6 路分屏视频**：[`assets/w5_vla_siglip_dualcam_showcase.mp4`](assets/w5_vla_siglip_dualcam_showcase.mp4)（同步呈现 Base RGB + Wrist RGB 与 Seen / Zero-Shot Unseen 改写指令执行，6/6 全胜）
+
+![Week 5 Unified VLA Progression Dashboard](assets/w5_vla_siglip_dualcam_comparison.png)
+
+| 演进阶段（未见种子 `seed=200`, 64 envs/task, 零物体位姿 / 零 Task ID） | 评测模式 | `PickCube-v1` | `PushCube-v1` | `PullCube-v1` | **3 任务均值** | 零样本保持率 |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| W4 Dir A: Single-Cam SigLIP+LoRA (ACT) | Seen / Unseen | `45.3%` / `43.8%` | `100.0%` / `98.4%` | `98.4%` / `98.4%` | `81.2%` / `80.2%` | `98.7%` |
+| W5 Stage 2: Dual-Cam SigLIP+LoRA Flow (`ODE-4`) | Seen / Unseen | `67.2%` / `65.6%` | `98.4%` / `96.9%` | `95.3%` / `95.3%` | `87.0%` / `85.9%` | `98.8%` |
+| **W5 Stage 3: + 语言锚定在线 Residual PPO (`176k` 步)** | **Seen / Unseen** | **`92.2%` / `87.5%`** | **`98.4%` / `98.4%`** | **`98.4%` / `96.9%`** | **`96.4%` / `94.3%`** | **`97.8%`** |
+
+---
+
+#### Milestone 10：MuJoCo Warp 4.1 原生 GPU PPO 全身 23-DoF G1 移动操作（1.0 kg 负载搬运 + 3× ±40 N 抗推搡）
+
+直接在 V100 `mujoco_warp 4.1.0` 中以 `117,393 sim-steps/s` 训练双掌带真实 `1.0 kg` 物理惯性负载（训练期 `0.6–1.4 kg` DR）的 23-DoF G1，行走中动态完成 **低位抱持 → 高胸举升 → 前伸递送 → 巡航搬运** 并硬抗 3 次 `±40 N` 侧推，零样本迁入 Mac 原生 MuJoCo 4.1.0 实现近乎零误差复现（`Δ_hand = 0.00 cm`, `Δ_vx = 1.4 mm/s`）：
+
+![Unitree G1 23-DoF Whole-Body Loco-Manipulation Showcase](assets/g1_23dof_mjwarp_locomanip_showcase.gif)
+
+> 📹 **高清 3D 展示视频**：[`assets/g1_23dof_mjwarp_locomanip_showcase.mp4`](assets/g1_23dof_mjwarp_locomanip_showcase.mp4)（960×544 @ 25 FPS，14 秒 4 阶段全任务 + 3 次红色 `±40 N` 推力冲击，`700/700` 全存活）
+
+![Unitree G1 23-DoF Whole-Body Loco-Manipulation 6-Frame Storyboard](assets/g1_23dof_mjwarp_locomanip_filmstrip.png)
+
+![Unitree G1 23-DoF Whole-Body Loco-Manipulation 4-Panel Telemetry](assets/g1_23dof_mjwarp_locomanip_telemetry.png)
+
+---
 
 ### (-2)、MuJoCo Warp 4.1 原生 GPU PPO：23-DoF G1 爬/下 7 级台阶（零跨引擎域差，Week 4 Direction B）
 
@@ -218,6 +260,9 @@ G1 在 3 次冲击下自动加大抬脚与侧向跨步吸收动量（侧向速�
 ```text
 OmniEmbodiedAISimulation/
 ├── README.md
+├── docs/
+│   ├── BENCHMARK.md                       # Week 1-4 全量量化基准总表、10-Run W&B 账本与复现指南
+│   └── EMBODIED_AI_FULLSTACK_TECH_SHARING.md # 标杆级对外技术分享综述（飞书 Wiki 友好 + 6 大排坑 + 实证溯源账本）
 ├── configs/
 │   ├── requirements-v100.txt              # 云端 Linux + V100 32GB (CUDA 12.4) 全栈训练依赖
 │   └── requirements-mac-arm64.txt         # 本地 macOS Apple Silicon (arm64) 仿真与渲染依赖
@@ -232,7 +277,9 @@ OmniEmbodiedAISimulation/
 │   ├── g1_23dof_env.py                    # 全身 23-DoF 起伏地形环境（80D 盲态 Actor / 108D 地形扫描 Critic）
 │   ├── g1_23dof_train.py                  # 23-DoF G1 4,096 并发 PPO + W&B 日志 + ONNX 导出
 │   ├── g1_23dof_mjwarp_stairs_env.py      # Week 4 Dir B: MuJoCo Warp 4.1 零拷贝 GPU 7 级台阶 RL 环境
-│   └── g1_23dof_mjwarp_stairs_train.py    # Week 4 Dir B: MuJoCo Warp 4.1 原生 GPU PPO 训练与 ONNX 导出
+│   ├── g1_23dof_mjwarp_stairs_train.py    # Week 4 Dir B: MuJoCo Warp 4.1 原生 GPU PPO 训练与 ONNX 导出
+│   ├── g1_23dof_mjwarp_locomanip_env.py   # Week 5 Route 2: MuJoCo Warp 4.1 23-DoF G1 1.0kg 负载全身移动操作环境
+│   └── g1_23dof_mjwarp_locomanip_train.py # Week 5 Route 2: MuJoCo Warp 4.1 原生 GPU PPO 全身移动操作训练与导出
 ├── sim/
 │   ├── go2_sim2sim_mujoco.py              # Go2 原生 MuJoCo 4.1.0 Sim2Sim 验证与 3D 交互查看器
 │   ├── render_push_showcase.py            # Go2 推搡恢复视频/分镜/遥测复现脚本
@@ -241,7 +288,8 @@ OmniEmbodiedAISimulation/
 │   ├── g1_23dof_sim2sim_mujoco.py         # G1 23-DoF 起伏地形/平地原生 MuJoCo Sim2Sim 与 mjpython 查看器
 │   ├── render_g1_23dof_showcase.py        # G1 23-DoF 起伏地形 + 外力推搡视频/分镜/全身遥测复现脚本
 │   ├── g1_23dof_mujoco_warp_eval.py       # V100 MuJoCo Warp 4.1 64~4,096 并发吞吐与 1,024 并发 Sim2Sim
-│   └── g1_23dof_mjwarp_stairs_sim.py      # Week 4 Dir B: Mac 原生 MuJoCo 4.1 7 级楼梯同引擎验证与 3D 渲染
+│   ├── g1_23dof_mjwarp_stairs_sim.py      # Week 4 Dir B: Mac 原生 MuJoCo 4.1 7 级楼梯同引擎验证与 3D 渲染
+│   └── g1_23dof_mjwarp_locomanip_sim.py   # Week 5 Route 2: Mac 原生 MuJoCo 4.1 全身移动操作 4 阶段抗推搡验证与渲染
 ├── manipulation/
 │   ├── pickcube_rgbd_ppo.py               # ManiSkill 3 PickCube-v1 纯 RGB-D 直训 PPO 基线
 │   ├── pickcube_rgbd_dagger.py            # 两阶段 State-PPO Teacher -> 128x128 RGB-D DAgger Student + W&B
@@ -249,12 +297,14 @@ OmniEmbodiedAISimulation/
 │   ├── vla_train_act_vs_diffusion.py      # Stage 2: Multi-Task ACT vs Diffusion Policy 同场训练、评估与 2x2 录屏
 │   ├── vla_vlm_collect_3task_demos.py     # Week 4 Dir A Stage 1: 3 任务（Pick/Push/Pull）专家与 750 条 RGB-D 演示集
 │   ├── vla_vlm_train_siglip_lora.py       # Week 4 Dir A Stage 2: SigLIP-Base + PEFT LoRA 3 任务 VLA 与零样本语言泛化
-│   └── pickcube_dualcam_flow_residual.py  # Week 4 Dir C: 双相机 Diffusion / Flow Matching + 在线 Residual PPO (96.9%)
+│   ├── pickcube_dualcam_flow_residual.py  # Week 4 Dir C: 双相机 Diffusion / Flow Matching + 在线 Residual PPO (96.9%)
+│   └── vla_siglip_dualcam_flow_residual.py # Week 5 Route 1: 统一融合 SigLIP+LoRA 双相机 Flow + 语言锚定 Residual RL (96.4%)
 ├── checkpoints/
 │   ├── go2_policy.onnx                    # Unitree Go2 已验证 ONNX 策略（741 KB, opset 17）
 │   ├── g1_policy.onnx                     # Unitree G1 12-DoF 已验证 ONNX 策略（745 KB, opset 17）
 │   ├── g1_23dof_policy.onnx               # Unitree G1 23-DoF 全身复杂地形 ONNX 策略（816 KB, opset 17）
 │   ├── g1_23dof_stairs_mjwarp.onnx        # Week 4 Dir B: MuJoCo Warp 4.1 原生 PPO 7 级台阶 ONNX 策略（834 KB）
+│   ├── g1_23dof_locomanip_mjwarp.onnx     # Week 5 Route 2: MuJoCo Warp 4.1 全身 1.0kg 移动操作 ONNX 策略（832 KB）
 │   └── pickcube_rgbd_student.pt           # ManiSkill 3 纯 128x128 RGB-D 视觉抓取权重（1.1 MB）
 └── assets/
     ├── g1_23dof_rough_push.{gif,mp4}
