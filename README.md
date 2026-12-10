@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成六大核心里程碑：
+本项目已完成八大核心里程碑（Week 1 ~ Week 4 全面闭环）：
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
 2. **Milestone 2 — Unitree G1 12-DoF 人形双足行走（Week 2）**：非对称 Actor-Critic（47D 盲态 Actor / 50D 特权 Critic）+ 0.8s 交替步态相位时钟 → MuJoCo 4.1.0 一次零样本跨引擎迁移（`cmd_vx=0.7` 误差仅 1.7%，质心误差仅 0.6 mm，3 次 +42 N / -42 N / 45 N 推搡 600/600 步全存活）。
 3. **Milestone 3 — ManiSkill 3 `PickCube-v1` 纯 RGB-D 视觉抓取（Week 2）**：两阶段 **State-PPO Teacher → 128×128 RGB-D SpatialSoftmax Online DAgger Student**，测试阶段完全丢弃 Teacher 与方块位姿，64 并发零特权闭环评估达到 **`100.0%` `success_once` 与 `100.0%` `success_at_end`**（对比纯直训 RGB-D PPO 基线 `14.1%`）。
@@ -10,10 +10,30 @@
 5. **Milestone 5 — ManiSkill 3 多任务视觉操作 VLA：ACT vs Diffusion Policy 同场对比（Week 3 Part 2）**：在 `PickCube-v1` + `PushCube-v1` 上构建 600 条统一自然语言指令条件 `128×128` RGB-D 演示集（测试期零物体位姿），同场对比 **Multi-Task ACT（CVAE `beta=10` + Transformer + Temporal Ensembling）** 与 **Multi-Task Diffusion Policy（FiLM 1D-UNet + `x0-DDPM` + EMA + `DDIM-8`）**：**ACT 验证峰值均值 `89.1%`、全新测试种子均值 `83.6%`（`PushCube 100%` / `PickCube 67.2%`），录屏 6/6 全成功、延迟仅 `7.27 ms/b64`（快 4.9×）**；Diffusion Policy `PushCube 100%`、精密 2 cm `PickCube 14.1%`（测试 `7.8%`）。
 6. **Milestone 6 — 预训练 VLM（SigLIP-Base）+ PEFT LoRA 三任务 VLA 与零样本未见语言指令泛化（Week 4 Direction A）**：在 V100 32GB 上接入真实预训练视觉-语言骨干 `google/siglip-base-patch16-224` + **PEFT LoRA (`r=16`, 仅微调 1.28% ViT 参数)** + 深度几何融合，扩展至 **3 任务**（`PickCube-v1` + `PushCube-v1` + `PullCube-v1`，750 条零物体位姿 RGB-D 演示集），并在完全未见同义改写指令（零词面重叠）上评测：**SigLIP+LoRA 将三任务均值从 Frozen SigLIP 的 `49.5%` 跃升至 `81.2%`（Seen，+31.8 pp）与 `80.2%`（Zero-Shot Unseen，+32.3 pp，零样本保持率 `98.7%`）**！
 7. **Milestone 7 — `PickCube-v1` 精度攻坚：双相机（Base + Wrist）Diffusion / Flow Matching + 在线 Residual RL（Week 4 Direction C）**：系统攻克 Week 3 单相机 Diffusion Policy 仅 `7.8%` 的抓取瓶颈——先通过 `panda_wristcam` 双相机（全局 Base + 腕部手眼 Wrist RGB-D）+ `SpatialSoftmax` 将离线 Diffusion Policy 拉升 **9.6×** 至 **`75.0%`**、将 4 步 ODE Rectified Flow Matching 拉升至 **`73.4%`**（动作抖动骤降 2.45×），再在冻结 Flow 先验上叠加零初始化在线 **Residual PPO（仅 176k 步 / 6.2 分钟）**，一举将全新测试种子成功率推至 **`96.9% / 96.9%`（`62/64`）**，录屏 3/3 全胜！
+8. **Milestone 8 — MuJoCo Warp 4.1 原生 GPU PPO 爬/下 7 级台阶（零跨引擎 Sim2Sim 域差，Week 4 Direction B）**：彻底摆脱 Genesis 跨引擎链路，直接在 V100 **`mujoco_warp 4.1.0`** 内以零拷贝 `wp.to_torch` 运行 2,048 并发原生 `rsl-rl` GPU PPO（`450` 轮 / `8,847 万` 物理步 / `70.4k sim-steps/s`，`20m56s`），23-DoF G1 结合 9 点前向高程轮廓与抗偏航 Reward-Hacking 约束（`|yaw| < 40°` + 世界 `+x` 速度跟踪）：V100 2,048 并发 **`88.3%`（`1,809/2,048`）登顶 `+31.5 cm` 平台**；零样本迁入 Mac 原生 MuJoCo 4.1.0 同款 7 级上行→平台→7 级下行楼梯，10 轮测试 **`8/10` 全程通关（`10.1–11.7 m`）**，跨引擎稳态速度仅差 **`0.5%`（`3 mm/s`）**，左右臂反相 **`r = -0.9735`**！
 
 ---
 
 ## 🎬 效果展示
+
+### (-2)、MuJoCo Warp 4.1 原生 GPU PPO：23-DoF G1 爬/下 7 级台阶（零跨引擎域差，Week 4 Direction B）
+
+完全绕过 Genesis，在 V100 **`mujoco_warp 4.1.0`** 内部以 2,048 并发零拷贝 `wp.to_torch` 原生训练 23-DoF G1（89D 含 9 点前向高程轮廓 Actor / 117D 含 5×5 高程扫描 Critic，`450` 轮 / `8,847 万`物理步），直接导出 `checkpoints/g1_23dof_stairs_mjwarp.onnx` 迁入 **Mac 原生 MuJoCo 4.1.0** 同款 7 级上行（`+31.5 cm`）→ 顶层平台 → 7 级下行楼梯赛道：
+
+![Unitree G1 23-DoF Native MuJoCo Warp PPO 7-Step Staircase Showcase](assets/g1_23dof_mjwarp_stairs_showcase.gif)
+
+> 📹 **高清 H.264 视频**：[`assets/g1_23dof_mjwarp_stairs_showcase.mp4`](assets/g1_23dof_mjwarp_stairs_showcase.mp4)（960×540 @ 25 FPS，19 秒全程通关 `10.37 m`，爬升 `+31.5 cm` 顶层平台并平滑下梯）
+
+![Unitree G1 23-DoF 7-Step Staircase 6-Frame Storyboard](assets/g1_23dof_mjwarp_stairs_filmstrip.png)
+
+![Unitree G1 23-DoF Staircase Pelvis Elevation & Velocity Telemetry](assets/g1_23dof_mjwarp_stairs_telemetry.png)
+
+| 验证平台（同一 `g1_23dof_stairs_mjwarp.onnx` & 同款 7 级楼梯 MJCF） | 并发/试次 | 存活 / 登顶 (`+31.5 cm`) / 全程通关 (`>9.1m`) | 稳态速度 `vx` | 相对高程 / 摆臂 |
+| :--- | :---: | :---: | :---: | :---: |
+| **V100 `mujoco_warp 4.1.0`**（原生 GPU PPO 训练与评测） | `2,048` 并发 (`14s`) | 存活 **`86.5%`** / 登顶 **`88.3%`** (`1,809/2,048`) | `0.5579 m/s` | 均值峰高 `29.1 cm` (`83.2k sim-sps`) |
+| **Mac 原生 MuJoCo 4.1.0**（10 组随机起点 `x0 ∈ [-0.2, 0.52]`，`19s`） | `10` 组盲测 | 存活 **`8/10`** / 登顶 **`8/10`** / **全程通关 `8/10`** | **`0.561 m/s`**（差 **`0.5%`**） | 全程 `10.1–11.7 m`，摆臂 `r = -0.9735` |
+
+---
 
 ### (-1)、`PickCube-v1` 精度攻坚：双相机 Flow Matching + 在线 Residual RL（`7.8% → 96.9%`，Week 4 Direction C）
 
@@ -210,7 +230,9 @@ OmniEmbodiedAISimulation/
 │   ├── g1_train.py                        # G1 12-DoF 4,096 并发 PPO + W&B 日志 + ONNX 导出
 │   ├── g1_23dof_utils.py                  # G1 23-DoF STL 碰撞清洗器（1,060x Warp 提速）与统一复杂地形生成
 │   ├── g1_23dof_env.py                    # 全身 23-DoF 起伏地形环境（80D 盲态 Actor / 108D 地形扫描 Critic）
-│   └── g1_23dof_train.py                  # 23-DoF G1 4,096 并发 PPO + W&B 日志 + ONNX 导出
+│   ├── g1_23dof_train.py                  # 23-DoF G1 4,096 并发 PPO + W&B 日志 + ONNX 导出
+│   ├── g1_23dof_mjwarp_stairs_env.py      # Week 4 Dir B: MuJoCo Warp 4.1 零拷贝 GPU 7 级台阶 RL 环境
+│   └── g1_23dof_mjwarp_stairs_train.py    # Week 4 Dir B: MuJoCo Warp 4.1 原生 GPU PPO 训练与 ONNX 导出
 ├── sim/
 │   ├── go2_sim2sim_mujoco.py              # Go2 原生 MuJoCo 4.1.0 Sim2Sim 验证与 3D 交互查看器
 │   ├── render_push_showcase.py            # Go2 推搡恢复视频/分镜/遥测复现脚本
@@ -218,7 +240,8 @@ OmniEmbodiedAISimulation/
 │   ├── render_g1_showcase.py              # G1 12-DoF 推搡恢复视频/分镜/步态遥测复现脚本
 │   ├── g1_23dof_sim2sim_mujoco.py         # G1 23-DoF 起伏地形/平地原生 MuJoCo Sim2Sim 与 mjpython 查看器
 │   ├── render_g1_23dof_showcase.py        # G1 23-DoF 起伏地形 + 外力推搡视频/分镜/全身遥测复现脚本
-│   └── g1_23dof_mujoco_warp_eval.py       # V100 MuJoCo Warp 4.1 64~4,096 并发吞吐与 1,024 并发 Sim2Sim
+│   ├── g1_23dof_mujoco_warp_eval.py       # V100 MuJoCo Warp 4.1 64~4,096 并发吞吐与 1,024 并发 Sim2Sim
+│   └── g1_23dof_mjwarp_stairs_sim.py      # Week 4 Dir B: Mac 原生 MuJoCo 4.1 7 级楼梯同引擎验证与 3D 渲染
 ├── manipulation/
 │   ├── pickcube_rgbd_ppo.py               # ManiSkill 3 PickCube-v1 纯 RGB-D 直训 PPO 基线
 │   ├── pickcube_rgbd_dagger.py            # 两阶段 State-PPO Teacher -> 128x128 RGB-D DAgger Student + W&B
@@ -231,6 +254,7 @@ OmniEmbodiedAISimulation/
 │   ├── go2_policy.onnx                    # Unitree Go2 已验证 ONNX 策略（741 KB, opset 17）
 │   ├── g1_policy.onnx                     # Unitree G1 12-DoF 已验证 ONNX 策略（745 KB, opset 17）
 │   ├── g1_23dof_policy.onnx               # Unitree G1 23-DoF 全身复杂地形 ONNX 策略（816 KB, opset 17）
+│   ├── g1_23dof_stairs_mjwarp.onnx        # Week 4 Dir B: MuJoCo Warp 4.1 原生 PPO 7 级台阶 ONNX 策略（834 KB）
 │   └── pickcube_rgbd_student.pt           # ManiSkill 3 纯 128x128 RGB-D 视觉抓取权重（1.1 MB）
 └── assets/
     ├── g1_23dof_rough_push.{gif,mp4}
