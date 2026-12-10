@@ -15,6 +15,7 @@ import argparse
 import json
 import math
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -528,18 +529,289 @@ def run_10_trial_sweep_gen(mjcf_path, onnx_path, gait_bank, mode: str) -> dict[s
     return out
 
 
+def run_interactive_viewer(
+    mjcf_path: str | Path,
+    onnx_path: str | Path,
+    gait_bank_path: str | Path,
+    mode: str = "v2",
+    push_force_n: float = 45.0,
+) -> None:
+    """Launch real-time interactive 3D MuJoCo viewer (requires `mjpython` on macOS).
+
+    Supports BOTH MuJoCo native mouse perturbation (double-click body -> Ctrl+Right-Drag
+    force / Ctrl+Left-Drag torque) AND live keyboard shortcuts for pushes, carry postures,
+    speed/turn steering, and instant reset.
+    """
+    import mujoco.viewer as mj_viewer
+
+    bank = GaitBankHelper(gait_bank_path)
+    model, data = build_locomanip_mac_model(mjcf_path, with_visual_props=True)
+    torso_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "torso_link")
+    l_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "left_palm_load")
+    r_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "right_palm_load")
+    pelvis_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "pelvis")
+
+    sess = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    in_name = sess.get_inputs()[0].name
+
+    dt = 0.02
+    alpha = EMA_ALPHA[mode]
+
+    # Interactive control state (mutated by GLFW key_callback)
+    carry_presets = {
+        1: (0.25, -0.05, "LOW CARRY"),
+        2: (0.32, 0.18, "HIGH CHEST CARRY"),
+        3: (0.39, 0.14, "EXTENDED DELIVERY"),
+        4: (0.29, 0.06, "BRISK CRUISE CARRY"),
+    }
+    state: dict[str, Any] = {
+        "auto_choreo": True,
+        "cmd_vx": 0.65,
+        "cmd_vy": 0.0,
+        "cmd_wz": 0.0,
+        "ee_x": 0.32,
+        "ee_z": 0.12,
+        "carry_label": "AUTO 4-PHASE CHOREO",
+        "push_vec": np.zeros(3, dtype=np.float64),  # (fx, fy, fz) in N
+        "push_until": 0.0,
+        "was_kbd_push": False,
+        "reset_req": False,
+        "sim_t": 0.0,
+        "fall_since": None,
+    }
+
+    def _do_reset():
+        reset_mac_state(model, data)
+        if mode in ("v1", "v2"):
+            data.qpos[2] = 0.78
+            mujoco.mj_forward(model, data)
+        state["sim_t"] = 0.0
+        state["push_until"] = 0.0
+        state["push_vec"][:] = 0.0
+        state["was_kbd_push"] = False
+        state["fall_since"] = None
+
+    def on_key(keycode: int) -> None:
+        # GLFW keycodes: uppercase ASCII for letters/digits; arrows: 265=Up, 264=Down, 263=Left, 262=Right
+        if keycode == ord("P"):
+            state["push_vec"][:] = [0.0, +push_force_n, 0.0]
+            state["push_until"] = state["sim_t"] + 0.30
+            print(f"[Push] +{push_force_n:.0f} N lateral push (+Y)!", flush=True)
+        elif keycode == ord("O"):
+            state["push_vec"][:] = [0.0, -push_force_n, 0.0]
+            state["push_until"] = state["sim_t"] + 0.30
+            print(f"[Push] -{push_force_n:.0f} N lateral push (-Y)!", flush=True)
+        elif keycode == ord("K"):
+            state["push_vec"][:] = [-push_force_n, 0.0, 0.0]
+            state["push_until"] = state["sim_t"] + 0.30
+            print(f"[Push] -{push_force_n:.0f} N backward push (-X)!", flush=True)
+        elif keycode == ord("I"):
+            state["push_vec"][:] = [+push_force_n, 0.0, 0.0]
+            state["push_until"] = state["sim_t"] + 0.30
+            print(f"[Push] +{push_force_n:.0f} N forward push (+X)!", flush=True)
+        elif keycode == ord("C"):
+            state["auto_choreo"] = not state["auto_choreo"]
+            lbl = "AUTO 4-PHASE CHOREO" if state["auto_choreo"] else "MANUAL CONTROL"
+            state["carry_label"] = lbl
+            print(f"[Mode] {lbl}", flush=True)
+        elif keycode in (ord("1"), ord("2"), ord("3"), ord("4")):
+            idx = keycode - ord("0")
+            ex, ez, lbl = carry_presets[idx]
+            state["auto_choreo"] = False
+            state["ee_x"], state["ee_z"], state["carry_label"] = ex, ez, lbl
+            print(f"[Carry] Preset {idx}: {lbl} (ee_x={ex:.2f}, ee_z={ez:+.2f})", flush=True)
+        elif keycode in (265, ord("W")):
+            state["auto_choreo"] = False
+            state["cmd_vx"] = float(np.clip(state["cmd_vx"] + 0.05, 0.30, 0.85))
+            print(f"[Speed] cmd_vx = {state['cmd_vx']:.2f} m/s", flush=True)
+        elif keycode in (264, ord("S")):
+            state["auto_choreo"] = False
+            state["cmd_vx"] = float(np.clip(state["cmd_vx"] - 0.05, 0.30, 0.85))
+            print(f"[Speed] cmd_vx = {state['cmd_vx']:.2f} m/s", flush=True)
+        elif keycode in (263, ord("A")):
+            state["auto_choreo"] = False
+            state["cmd_wz"] = float(np.clip(state["cmd_wz"] + 0.10, -0.30, 0.30))
+            print(f"[Turn] cmd_wz = {state['cmd_wz']:+.2f} rad/s", flush=True)
+        elif keycode in (262, ord("D")):
+            state["auto_choreo"] = False
+            state["cmd_wz"] = float(np.clip(state["cmd_wz"] - 0.10, -0.30, 0.30))
+            print(f"[Turn] cmd_wz = {state['cmd_wz']:+.2f} rad/s", flush=True)
+        elif keycode == ord("0"):
+            state["cmd_wz"] = 0.0
+            print("[Turn] Straight walk (cmd_wz = 0.00)", flush=True)
+        elif keycode == ord("R"):
+            state["reset_req"] = True
+            print("[Reset] Resetting G1 upright at origin...", flush=True)
+
+    _do_reset()
+    last_act = np.zeros(23, dtype=np.float32)
+    last_filt = np.zeros(23, dtype=np.float32)
+    phase = 0.0
+
+    print("\n" + "=" * 74)
+    print(f"  Unitree G1 23-DoF Interactive MuJoCo 4.1 Viewer  [Policy: {mode.upper()}]")
+    print("=" * 74)
+    print("  [Mouse Perturbation (MuJoCo Native)]")
+    print("    1. Double-click torso/pelvis to select body")
+    print("    2. Hold Ctrl + Right-Drag  -> Apply live pushing/pulling force!")
+    print("    3. Hold Ctrl + Left-Drag   -> Apply live rotational torque!")
+    print("  [Keyboard Shortcuts]")
+    print(f"    P / O          : +{push_force_n:.0f} N / -{push_force_n:.0f} N lateral push impulse (0.30 s)")
+    print(f"    K / I          : -{push_force_n:.0f} N backward / +{push_force_n:.0f} N forward push impulse")
+    print("    1 / 2 / 3 / 4  : Switch carry posture (Low / High / Extended / Cruise)")
+    print("    W/S or Up/Down : Adjust walking speed vx [0.30 .. 0.85 m/s]")
+    print("    A/D or L/R     : Adjust yaw turn wz [-0.30 .. +0.30 rad/s] (0 = straight)")
+    print("    C              : Toggle Auto 4-Phase Choreography Loop vs Manual")
+    print("    R              : Reset robot upright (auto-resets if knocked down)")
+    print("=" * 74 + "\n", flush=True)
+
+    with mj_viewer.launch_passive(model, data, key_callback=on_key) as viewer:
+        # Smooth tracking camera following pelvis while allowing free user mouse orbit/zoom
+        viewer.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
+        viewer.cam.trackbodyid = pelvis_bid
+        viewer.cam.distance = 2.65
+        viewer.cam.elevation = -14.0
+        viewer.cam.azimuth = 122.0
+
+        step_i = 0
+        while viewer.is_running():
+            t_wall0 = time.perf_counter()
+
+            with viewer.lock():
+                if state["reset_req"]:
+                    _do_reset()
+                    last_act[:] = 0.0
+                    last_filt[:] = 0.0
+                    phase = 0.0
+                    state["reset_req"] = False
+
+                t = state["sim_t"]
+                if state["auto_choreo"]:
+                    vx, vy, wz, ex, ez, _ = choreography_command_at(t % 14.0)
+                else:
+                    vx, vy, wz = state["cmd_vx"], state["cmd_vy"], state["cmd_wz"]
+                    ex, ez = state["ee_x"], state["ee_z"]
+
+                speed = math.hypot(vx, vy)
+                q_ref, period = bank.query(speed, phase)
+                cmd5 = np.array([vx, vy, wz, ex, ez], dtype=np.float32)
+
+                base_quat = data.qpos[3:7].copy()
+                base_ang_vel = data.qvel[3:6].copy()
+                proj_grav = quat_rotate_inv_np(base_quat, np.array([0.0, 0.0, -1.0]))
+                dof_pos = data.qpos[7:30].copy()
+                dof_vel = data.qvel[6:29].copy()
+                torso_pos = data.xpos[torso_bid].copy()
+                torso_quat = data.xquat[torso_bid].copy()
+                l_palm = quat_rotate_inv_np(torso_quat, data.xpos[l_bid] - torso_pos)
+                r_palm = quat_rotate_inv_np(torso_quat, data.xpos[r_bid] - torso_pos)
+                ee_err_l = l_palm - np.array([ex, +EE_TARGET_Y_HALF, ez])
+                ee_err_r = r_palm - np.array([ex, -EE_TARGET_Y_HALF, ez])
+
+                if mode == "v2":
+                    dof_pos_rel = np.concatenate(
+                        [dof_pos[:13] - q_ref, dof_pos[13:23] - G1_LOCOMANIP_DEFAULT_ANGLES[13:23]]
+                    )
+                else:
+                    dof_pos_rel = dof_pos - G1_LOCOMANIP_DEFAULT_ANGLES
+
+                obs_act_in = last_filt if mode in ("v1", "v2") else last_act
+                obs = np.concatenate([
+                    base_ang_vel * 0.25,
+                    proj_grav,
+                    cmd5[0:3] * np.array([2.0, 2.0, 0.25]),
+                    np.array([(ex - EE_X_NOMINAL) * 5.0, (ez - EE_Z_NOMINAL) * 5.0]),
+                    dof_pos_rel,
+                    dof_vel * 0.05,
+                    obs_act_in,
+                    np.array([math.sin(2.0 * math.pi * phase), math.cos(2.0 * math.pi * phase)]),
+                    ee_err_l * 3.0,
+                    ee_err_r * 3.0,
+                ]).astype(np.float32)
+
+                act = np.clip(sess.run(None, {in_name: obs[None, :]})[0][0], -100.0, 100.0)
+                filt = alpha * act + (1.0 - alpha) * last_filt
+                exec_a = last_filt if mode in ("v1", "v2") else last_act
+
+                if mode == "v2":
+                    base_tgt = np.concatenate([q_ref, G1_LOCOMANIP_DEFAULT_ANGLES[13:23]])
+                    data.ctrl[:] = base_tgt + exec_a * G1_LOCOMANIP_ACTION_SCALE
+                else:
+                    data.ctrl[:] = G1_LOCOMANIP_DEFAULT_ANGLES + exec_a * G1_LOCOMANIP_ACTION_SCALE
+
+                # Apply keyboard impulse WITHOUT wiping MuJoCo viewer mouse perturbations!
+                kbd_push_active = t < state["push_until"]
+                push_fy_vis = 0.0
+                if kbd_push_active:
+                    data.xfrc_applied[pelvis_bid, 0:3] = state["push_vec"]
+                    state["was_kbd_push"] = True
+                    push_fy_vis = float(state["push_vec"][1]) if abs(state["push_vec"][1]) > 1.0 else float(state["push_vec"][0])
+                elif state["was_kbd_push"]:
+                    data.xfrc_applied[pelvis_bid, 0:3] = 0.0
+                    state["was_kbd_push"] = False
+
+                for _ in range(4):
+                    mujoco.mj_step(model, data)
+
+                if mode in ("v1", "v2"):
+                    phase = (phase + dt / period) % 1.0
+                else:
+                    phase = (((step_i + 1) * dt) % 0.8) / 0.8
+
+                last_act = act.copy()
+                last_filt = filt.copy()
+                state["sim_t"] += dt
+                step_i += 1
+
+                _update_visual_props(model, data, torso_bid, l_bid, r_bid, ex, ez, push_fy_vis)
+
+                # Auto-reset 1.0 s after an extreme user push knocks G1 down
+                pg_z = quat_rotate_inv_np(data.qpos[3:7], np.array([0.0, 0.0, -1.0]))[2]
+                if data.qpos[2] < 0.42 or pg_z > -0.45:
+                    if state["fall_since"] is None:
+                        state["fall_since"] = state["sim_t"]
+                        print("[Fall] G1 knocked down! Auto-resetting in 1.0 s...", flush=True)
+                    elif state["sim_t"] - state["fall_since"] >= 1.0:
+                        state["reset_req"] = True
+                else:
+                    state["fall_since"] = None
+
+            viewer.sync()
+            elapsed = time.perf_counter() - t_wall0
+            if elapsed < dt:
+                time.sleep(dt - elapsed)
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--mjcf", required=True)
-    parser.add_argument("--gait-bank-v1", required=True)
-    parser.add_argument("--gait-bank-v2", required=True)
-    parser.add_argument("--w5-onnx", required=True)
-    parser.add_argument("--v1-onnx", required=True)
-    parser.add_argument("--v2-onnx", required=True)
+    repo_root = SCRIPT_DIR.parent
+    parser = argparse.ArgumentParser(
+        description="Week 6 v2 Unitree G1 23-DoF Human-Like Loco-Manipulation Benchmark & Interactive Viewer."
+    )
+    parser.add_argument("--viewer", action="store_true", help="Launch live interactive 3D MuJoCo viewer (use `mjpython` on macOS).")
+    parser.add_argument("--policy", choices=["v2", "v1", "w5"], default="v2", help="Policy to run in --viewer mode (default: v2).")
+    parser.add_argument("--push-force", type=float, default=45.0, help="Keyboard push impulse magnitude in Newtons (default: 45 N).")
+    parser.add_argument("--mjcf", default=str(repo_root / "assets_robots/g1_description/g1_23dof.xml"))
+    parser.add_argument("--gait-bank-v1", default=str(repo_root / "motion_prior/g1_ai4anim_gait_bank.npz"))
+    parser.add_argument("--gait-bank-v2", default=str(repo_root / "motion_prior/g1_ai4anim_gait_bank_v2.npz"))
+    parser.add_argument("--w5-onnx", default=str(repo_root / "checkpoints/g1_23dof_locomanip_mjwarp.onnx"))
+    parser.add_argument("--v1-onnx", default=str(repo_root / "checkpoints/g1_23dof_humanlike_locomanip_mjwarp.onnx"))
+    parser.add_argument("--v2-onnx", default=str(repo_root / "checkpoints/g1_23dof_humanlike_v2_locomanip_mjwarp.onnx"))
     parser.add_argument("--v100-v2-summary", default=None)
-    parser.add_argument("--assets-dir", required=True)
-    parser.add_argument("--summary-out", required=True)
+    parser.add_argument("--assets-dir", default=str(repo_root / "assets"))
+    parser.add_argument("--summary-out", default="/tmp/week6_v2_comparison_summary.json")
     args = parser.parse_args()
+
+    if args.viewer:
+        onnx_map = {"w5": args.w5_onnx, "v1": args.v1_onnx, "v2": args.v2_onnx}
+        bank_path = args.gait_bank_v1 if args.policy == "v1" else args.gait_bank_v2
+        run_interactive_viewer(
+            mjcf_path=args.mjcf,
+            onnx_path=onnx_map[args.policy],
+            gait_bank_path=bank_path,
+            mode=args.policy,
+            push_force_n=args.push_force,
+        )
+        return
 
     bank_v1 = GaitBankHelper(args.gait_bank_v1)
     bank_v2 = GaitBankHelper(args.gait_bank_v2)

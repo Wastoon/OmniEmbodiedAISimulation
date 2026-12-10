@@ -28,6 +28,13 @@
 ![Week 6 v1 (Before) vs Week 6 v2 (After) Side-by-Side Comparison](assets/g1_23dof_humanlike_v2_vs_v1.gif)
 
 > 📹 **优化前后左右同屏对比视频**：[`assets/g1_23dof_humanlike_v2_vs_v1.mp4`](assets/g1_23dof_humanlike_v2_vs_v1.mp4)（左：Week 6 v1 优化前 vs 右：Week 6 v2 丝滑对称重构版，1280×596 @ 25 FPS，同条件 14 s 四阶段 1.0 kg 搬运编排 + 3× ±40 N 侧推）；另附 Week 5 基线 vs Week 6 v1 对比视频 [`assets/g1_23dof_humanlike_vs_baseline.mp4`](assets/g1_23dof_humanlike_vs_baseline.mp4)
+>
+> 🎮 **macOS 一键实时 3D 交互推搡体验（`mjpython`）**：
+> ```bash
+> conda activate embodied-mac
+> mjpython sim/g1_23dof_mjwarp_humanlike_v2_sim.py --viewer              # 默认 v2（可切 --policy v1 / w5 实时体感对比！）
+> ```
+> 支持 **鼠标双击躯干 → 按住 `Ctrl + 右键拖拽` 施加实时外力 / `Ctrl + 左键拖拽` 施加力矩**，以及键盘 **`P`/`O`**（±45 N 侧推）、**`K`/`I`**（前后推）、**`1/2/3/4`**（切搬运姿态）、**`W/S/A/D`**（变速转向）、**`C`**（自动编排开关）、**`R`**（重置）。
 
 ![Week 6 v2 Fluid Symmetric Human-Like 6-Frame Storyboard](assets/g1_23dof_humanlike_v2_filmstrip.png)
 
