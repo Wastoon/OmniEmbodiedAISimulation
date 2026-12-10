@@ -9,10 +9,30 @@
 4. **Milestone 4 — 全身 23-DoF Unitree G1 复杂起伏地形 + MuJoCo Warp GPU 加速（Week 3 Part 1）**：全 23 自由度非对称 AC（80D 盲态 Actor / 108D 含 5×5 地形高程扫描 Critic）+ 手臂反相自然摆动；V100 `mujoco_warp 4.1.0` 清洗 STL 碰撞后达 **`465,723 sim-steps/s`（1,060× 加速）**、**1,024 并发零样本 Sim2Sim 100% 全存活（MAE `0.0064 m/s`）**；Mac 原生 MuJoCo 3D 起伏地形叠加 3 次强推搡 **600/600 步全存活**、左右臂反相 **`r = -0.974`**。
 5. **Milestone 5 — ManiSkill 3 多任务视觉操作 VLA：ACT vs Diffusion Policy 同场对比（Week 3 Part 2）**：在 `PickCube-v1` + `PushCube-v1` 上构建 600 条统一自然语言指令条件 `128×128` RGB-D 演示集（测试期零物体位姿），同场对比 **Multi-Task ACT（CVAE `beta=10` + Transformer + Temporal Ensembling）** 与 **Multi-Task Diffusion Policy（FiLM 1D-UNet + `x0-DDPM` + EMA + `DDIM-8`）**：**ACT 验证峰值均值 `89.1%`、全新测试种子均值 `83.6%`（`PushCube 100%` / `PickCube 67.2%`），录屏 6/6 全成功、延迟仅 `7.27 ms/b64`（快 4.9×）**；Diffusion Policy `PushCube 100%`、精密 2 cm `PickCube 14.1%`（测试 `7.8%`）。
 6. **Milestone 6 — 预训练 VLM（SigLIP-Base）+ PEFT LoRA 三任务 VLA 与零样本未见语言指令泛化（Week 4 Direction A）**：在 V100 32GB 上接入真实预训练视觉-语言骨干 `google/siglip-base-patch16-224` + **PEFT LoRA (`r=16`, 仅微调 1.28% ViT 参数)** + 深度几何融合，扩展至 **3 任务**（`PickCube-v1` + `PushCube-v1` + `PullCube-v1`，750 条零物体位姿 RGB-D 演示集），并在完全未见同义改写指令（零词面重叠）上评测：**SigLIP+LoRA 将三任务均值从 Frozen SigLIP 的 `49.5%` 跃升至 `81.2%`（Seen，+31.8 pp）与 `80.2%`（Zero-Shot Unseen，+32.3 pp，零样本保持率 `98.7%`）**！
+7. **Milestone 7 — `PickCube-v1` 精度攻坚：双相机（Base + Wrist）Diffusion / Flow Matching + 在线 Residual RL（Week 4 Direction C）**：系统攻克 Week 3 单相机 Diffusion Policy 仅 `7.8%` 的抓取瓶颈——先通过 `panda_wristcam` 双相机（全局 Base + 腕部手眼 Wrist RGB-D）+ `SpatialSoftmax` 将离线 Diffusion Policy 拉升 **9.6×** 至 **`75.0%`**、将 4 步 ODE Rectified Flow Matching 拉升至 **`73.4%`**（动作抖动骤降 2.45×），再在冻结 Flow 先验上叠加零初始化在线 **Residual PPO（仅 176k 步 / 6.2 分钟）**，一举将全新测试种子成功率推至 **`96.9% / 96.9%`（`62/64`）**，录屏 3/3 全胜！
 
 ---
 
 ## 🎬 效果展示
+
+### (-1)、`PickCube-v1` 精度攻坚：双相机 Flow Matching + 在线 Residual RL（`7.8% → 96.9%`，Week 4 Direction C）
+
+针对 Week 3 单相机 Diffusion Policy 在 2 cm 立方体抓取上仅 `7.8%` 的根本痛点（单视角末端遮挡 + 8 步 DDIM 随机噪声抖动 + 离线协变量偏移），实施三阶消融攻坚（所有阶段在相同未见测试种子 `seed=200`、64 并发、**零物体 3D 位姿**下评估）：
+
+![PickCube-v1 Dual-Cam Flow Matching + Online Residual RL Showcase](assets/pickcube_dualcam_flow_residual_showcase.gif)
+
+> 📹 **高清三联视觉视频**：[`assets/pickcube_dualcam_flow_residual_showcase.mp4`](assets/pickcube_dualcam_flow_residual_showcase.mp4)（左：Base Camera RGB | 中：Wrist Eye-in-Hand RGB | 右：Wrist Depth，含实时残差幅值 `||dA_res||` HUD，未见测试 3/3 全胜）
+
+![PickCube-v1 4-Stage Precision Progression 7.8% to 96.9%](assets/pickcube_dualcam_flow_residual_progression.png)
+
+| 演进阶段（`PickCube-v1`, 未见种子 `seed=200`, 64 envs, 零物体位姿） | 视觉与策略范式 | V100 耗时 | `success_once` | `success_at_end` | 均值回报 | 动作抖动 `L2` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| Week 3 基线（单视角离线） | Single-Cam Diffusion (`DDIM-8`) | `482 s` | `7.8%` | `7.8%` | `8.34` | `0.4975` |
+| Stage C2-A（+ 腕部相机 & SpatialSoftmax） | Dual-Cam Diffusion (`x0-DDIM-8` + EMA) | `284 s` | **`75.0%`**（验证 `84.4%`） | `73.4%` | `33.43` | `0.4050` |
+| Stage C2-B（+ Rectified Flow ODE） | Dual-Cam Flow Matching (`ODE-4`, `z0=0` + TE) | `284 s` | **`73.4%`** | **`73.4%`** | `32.54` | **`0.1654`**（平滑 **2.45×**） |
+| **Stage C3（+ 零初始化在线 Residual PPO）** | **Frozen Flow 先验 + Online Residual PPO (`176k` 步)** | **`372 s`** | **`96.9%`**（**12.4×!**） | **`96.9%`** | **`41.59`** | **`0.1360`**（残差均值 `0.057`） |
+
+---
 
 ### 零、预训练 VLM（SigLIP-Base）+ PEFT LoRA 三任务 VLA 与零样本语言泛化（Week 4 Direction A）
 
@@ -205,7 +225,8 @@ OmniEmbodiedAISimulation/
 │   ├── vla_collect_multitask_demos.py     # Stage 1: PickCube + PushCube 专家训练与 600 条 RGB-D 演示集采集
 │   ├── vla_train_act_vs_diffusion.py      # Stage 2: Multi-Task ACT vs Diffusion Policy 同场训练、评估与 2x2 录屏
 │   ├── vla_vlm_collect_3task_demos.py     # Week 4 Dir A Stage 1: 3 任务（Pick/Push/Pull）专家与 750 条 RGB-D 演示集
-│   └── vla_vlm_train_siglip_lora.py       # Week 4 Dir A Stage 2: SigLIP-Base + PEFT LoRA 3 任务 VLA 与零样本语言泛化
+│   ├── vla_vlm_train_siglip_lora.py       # Week 4 Dir A Stage 2: SigLIP-Base + PEFT LoRA 3 任务 VLA 与零样本语言泛化
+│   └── pickcube_dualcam_flow_residual.py  # Week 4 Dir C: 双相机 Diffusion / Flow Matching + 在线 Residual PPO (96.9%)
 ├── checkpoints/
 │   ├── go2_policy.onnx                    # Unitree Go2 已验证 ONNX 策略（741 KB, opset 17）
 │   ├── g1_policy.onnx                     # Unitree G1 12-DoF 已验证 ONNX 策略（745 KB, opset 17）
