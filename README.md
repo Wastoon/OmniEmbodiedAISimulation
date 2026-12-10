@@ -2,16 +2,38 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成五大核心里程碑：
+本项目已完成六大核心里程碑：
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
 2. **Milestone 2 — Unitree G1 12-DoF 人形双足行走（Week 2）**：非对称 Actor-Critic（47D 盲态 Actor / 50D 特权 Critic）+ 0.8s 交替步态相位时钟 → MuJoCo 4.1.0 一次零样本跨引擎迁移（`cmd_vx=0.7` 误差仅 1.7%，质心误差仅 0.6 mm，3 次 +42 N / -42 N / 45 N 推搡 600/600 步全存活）。
 3. **Milestone 3 — ManiSkill 3 `PickCube-v1` 纯 RGB-D 视觉抓取（Week 2）**：两阶段 **State-PPO Teacher → 128×128 RGB-D SpatialSoftmax Online DAgger Student**，测试阶段完全丢弃 Teacher 与方块位姿，64 并发零特权闭环评估达到 **`100.0%` `success_once` 与 `100.0%` `success_at_end`**（对比纯直训 RGB-D PPO 基线 `14.1%`）。
 4. **Milestone 4 — 全身 23-DoF Unitree G1 复杂起伏地形 + MuJoCo Warp GPU 加速（Week 3 Part 1）**：全 23 自由度非对称 AC（80D 盲态 Actor / 108D 含 5×5 地形高程扫描 Critic）+ 手臂反相自然摆动；V100 `mujoco_warp 4.1.0` 清洗 STL 碰撞后达 **`465,723 sim-steps/s`（1,060× 加速）**、**1,024 并发零样本 Sim2Sim 100% 全存活（MAE `0.0064 m/s`）**；Mac 原生 MuJoCo 3D 起伏地形叠加 3 次强推搡 **600/600 步全存活**、左右臂反相 **`r = -0.974`**。
-5. **Milestone 5 — ManiSkill 3 多任务视觉操作 VLA：ACT vs Diffusion Policy 同场对比（Week 3 Part 2）**：在 `PickCube-v1` + `PushCube-v1` 上构建 600 条统一自然语言指令条件 `128×128` RGB-D 演示集（测试期零物体位姿），同场对比 **Multi-Task ACT（CVAE `beta=10` + Transformer + Temporal Ensembling）** 与 **Multi-Task Diffusion Policy（FiLM 1D-UNet + `x0-DDPM` + EMA + `DDIM-8`）**：**ACT 验证峰值均值 `89.1%`、全新测试种子均值 `83.6%`（`PushCube 100%` / `PickCube 67.2%`），录屏 6/6 全成功、延迟仅 `7.27 ms/b64`（快 4.9×）**；Diffusion Policy `PushCube 100%`、精密 2 cm `PickCube 14.1%`（测试 `7.8%`），全程通过 **Weights & Biases (W&B)** 实时展现训练/测试曲线与 2×2 分屏视频。
+5. **Milestone 5 — ManiSkill 3 多任务视觉操作 VLA：ACT vs Diffusion Policy 同场对比（Week 3 Part 2）**：在 `PickCube-v1` + `PushCube-v1` 上构建 600 条统一自然语言指令条件 `128×128` RGB-D 演示集（测试期零物体位姿），同场对比 **Multi-Task ACT（CVAE `beta=10` + Transformer + Temporal Ensembling）** 与 **Multi-Task Diffusion Policy（FiLM 1D-UNet + `x0-DDPM` + EMA + `DDIM-8`）**：**ACT 验证峰值均值 `89.1%`、全新测试种子均值 `83.6%`（`PushCube 100%` / `PickCube 67.2%`），录屏 6/6 全成功、延迟仅 `7.27 ms/b64`（快 4.9×）**；Diffusion Policy `PushCube 100%`、精密 2 cm `PickCube 14.1%`（测试 `7.8%`）。
+6. **Milestone 6 — 预训练 VLM（SigLIP-Base）+ PEFT LoRA 三任务 VLA 与零样本未见语言指令泛化（Week 4 Direction A）**：在 V100 32GB 上接入真实预训练视觉-语言骨干 `google/siglip-base-patch16-224` + **PEFT LoRA (`r=16`, 仅微调 1.28% ViT 参数)** + 深度几何融合，扩展至 **3 任务**（`PickCube-v1` + `PushCube-v1` + `PullCube-v1`，750 条零物体位姿 RGB-D 演示集），并在完全未见同义改写指令（零词面重叠）上评测：**SigLIP+LoRA 将三任务均值从 Frozen SigLIP 的 `49.5%` 跃升至 `81.2%`（Seen，+31.8 pp）与 `80.2%`（Zero-Shot Unseen，+32.3 pp，零样本保持率 `98.7%`）**！
 
 ---
 
 ## 🎬 效果展示
+
+### 零、预训练 VLM（SigLIP-Base）+ PEFT LoRA 三任务 VLA 与零样本语言泛化（Week 4 Direction A）
+
+在 `PickCube-v1` + `PushCube-v1` + `PullCube-v1` 三任务（750 条零物体位姿 RGB-D 演示，每任务 5 条训练模板）上，接入预训练 **`google/siglip-base-patch16-224`** 视觉-语言双塔 + 中心化语言嵌入噪声正则化 + **PEFT LoRA (`r=16, alpha=32`, 仅微调 `1.28%` ViT 参数)**，在全新环境种子 `seed=200` 上同时评测**已见指令**与**零词面重叠的完全未见同义改写指令**（如 `"hoist the crimson square upward onto the emerald beacon"` / `"shove the crimson box outward into the striped landing pad"` / `"tug the crimson square back toward yourself onto the mat"`）：
+
+![SigLIP-Base + PEFT LoRA 3-Task VLA Seen vs Zero-Shot Unseen Showcase](assets/maniskill_vla_siglip_lora_showcase.gif)
+
+> 📹 **高清 3×2 同步分屏视频**：[`assets/maniskill_vla_siglip_lora_showcase.mp4`](assets/maniskill_vla_siglip_lora_showcase.mp4)（上排：Seen 训练指令 `[PickCube | PushCube | PullCube]`；下排：**Zero-Shot Unseen 零样本未见改写指令** `[PickCube | PushCube | PullCube]`）
+
+![SigLIP-Base vs SigLIP+LoRA 3-Task VLA Comparison Dashboard](assets/maniskill_vla_siglip_lora_comparison.png)
+
+| 模型（相同 750 条 3 任务 RGB-D 演示，零物体位姿） | 指令评测模式 | `PickCube-v1` | `PushCube-v1` | `PullCube-v1` | **3 任务均值（测试）** | 动作平滑 `L2` |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| Frozen SigLIP VLA（`0%` ViT 微调，`4.90M` Head） | Seen 已见指令 | `6.2%` | `45.3%` | `96.9%` | `49.5%` | `0.1028` |
+| Frozen SigLIP VLA | **Zero-Shot Unseen 未见改写** | `6.2%` | `37.5%` | `100.0%` | `47.9%` | `0.1241` |
+| **SigLIP + LoRA VLA（`1.28%` ViT LoRA `r=16`）** | **Seen 已见指令** | **`45.3%`**（**7.3×**） | **`100.0%`** | **`98.4%`** | **`81.2%`**（**+31.8 pp**） | **`0.0996`** |
+| **SigLIP + LoRA VLA（`1.28%` ViT LoRA `r=16`）** | **Zero-Shot Unseen 未见改写** | **`43.8%`**（**7.0×**） | **`98.4%`** | **`98.4%`** | **`80.2%`**（**+32.3 pp**） | **`0.1002`** |
+
+> **核心实证洞察**：① 仅凭 `1.28%` ViT LoRA 参数（`1.20M`）即可将预训练 SigLIP 视觉注意力从互联网图文语义对齐至毫米级桌面操控几何（3 任务均值暴涨 `+31.8 pp` / `+32.3 pp`）；② 保留冻结 SigLIP 文本空间 + 均值中心化 + 训练期语言嵌入高斯噪声正则化后，面对完全未见同义改写指令仍保持 **`98.7%`** 相对成功率（`81.2% → 80.2%`，仅掉 `1.0 pp`）。
+
+---
 
 ### 一、ManiSkill 3 多任务 VLA 视觉操作：ACT vs Diffusion Policy（Week 3 Part 2）
 
@@ -181,7 +203,9 @@ OmniEmbodiedAISimulation/
 │   ├── pickcube_rgbd_ppo.py               # ManiSkill 3 PickCube-v1 纯 RGB-D 直训 PPO 基线
 │   ├── pickcube_rgbd_dagger.py            # 两阶段 State-PPO Teacher -> 128x128 RGB-D DAgger Student + W&B
 │   ├── vla_collect_multitask_demos.py     # Stage 1: PickCube + PushCube 专家训练与 600 条 RGB-D 演示集采集
-│   └── vla_train_act_vs_diffusion.py      # Stage 2: Multi-Task ACT vs Diffusion Policy 同场训练、评估与 2x2 录屏
+│   ├── vla_train_act_vs_diffusion.py      # Stage 2: Multi-Task ACT vs Diffusion Policy 同场训练、评估与 2x2 录屏
+│   ├── vla_vlm_collect_3task_demos.py     # Week 4 Dir A Stage 1: 3 任务（Pick/Push/Pull）专家与 750 条 RGB-D 演示集
+│   └── vla_vlm_train_siglip_lora.py       # Week 4 Dir A Stage 2: SigLIP-Base + PEFT LoRA 3 任务 VLA 与零样本语言泛化
 ├── checkpoints/
 │   ├── go2_policy.onnx                    # Unitree Go2 已验证 ONNX 策略（741 KB, opset 17）
 │   ├── g1_policy.onnx                     # Unitree G1 12-DoF 已验证 ONNX 策略（745 KB, opset 17）
