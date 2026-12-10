@@ -15,33 +15,33 @@
 8. **Milestone 8 — MuJoCo Warp 4.1 原生 GPU PPO 爬/下 7 级台阶（零跨引擎 Sim2Sim 域差，Week 4 Direction B）**：彻底摆脱 Genesis 跨引擎链路，直接在 V100 **`mujoco_warp 4.1.0`** 内以零拷贝 `wp.to_torch` 运行 2,048 并发原生 `rsl-rl` GPU PPO（`450` 轮 / `8,847 万` 物理步 / `70.4k sim-steps/s`，`20m56s`），23-DoF G1 结合 9 点前向高程轮廓与抗偏航 Reward-Hacking 约束（`|yaw| < 40°` + 世界 `+x` 速度跟踪）：V100 2,048 并发 **`88.3%`（`1,809/2,048`）登顶 `+31.5 cm` 平台**；零样本迁入 Mac 原生 MuJoCo 4.1.0 同款 7 级上行→平台→7 级下行楼梯，10 轮测试 **`8/10` 全程通关（`10.1–11.7 m`）**，跨引擎稳态速度仅差 **`0.5%`（`3 mm/s`）**，左右臂反相 **`r = -0.9735`**！
 9. **Milestone 9 — 统一融合 VLA：`SigLIP+LoRA` 双相机 Flow Matching + 语言锚定在线 Residual RL（Week 5 Route 1）**：将预训练 VLM 语言泛化与双相机 Flow-Residual RL 合体为**单一统一权重**（推理期零物体位姿、零 Task ID），借助 `Push/Pull` 零残差语言锚定与语言不变性正则化实现零遗忘——`PickCube-v1` 从 `45.3%` 跃升至 **`92.2%`（Seen，验证 `96.9%`） / `87.5%`（Unseen，验证 `93.8%`）**，三任务均值达 **`96.4%`（Seen） / `94.3%`（零样本未见改写，保持率 `97.83%`）**，`6/6` 双视角录屏全胜！
 10. **Milestone 10 — MuJoCo Warp 4.1 原生 GPU PPO 全身 23-DoF G1 移动操作（Loco-Manipulation，Week 5 Route 2）**：给双掌挂载真实 **`1.0 kg` 物理负载（训练期 `0.6–1.4 kg` DR）**，下肢行走抗推搡同时上肢动态跟踪低位抱持 → 高胸举升 → 前伸递送三维指令；V100 `mujoco_warp` 训练达 **`117,393 sim-steps/s`**，1,024 并发 **`100.0%` 全存活（双掌 3D 误差 `1.81 cm`）**；零样本迁入 Mac MuJoCo 4.1.0，10 组盲测 **`10/10` 全存活（`1.11 cm`）**，14 秒 4 阶段编排叠加 3 次 `±40 N` 侧推 **`700/700` 全存活（包裹倾角 `0.68°`）**，V100 ↔ Mac 匹配同引擎误差 **`Δ_hand = 0.00 cm`、`Δ_vx = 1.4 mm/s`、`Δ_z = 0.20 mm`**！
-11. **Milestone 11 — AI4AnimationPy 人类动作先验工具 + 在线 AMP 去抖类人全身移动操作（Week 6）**：将 Meta FAIR 开源神经动作生成仓库 [`facebookresearch/ai4animationpy`](https://github.com/facebookresearch/ai4animationpy)（`Network.pt` + `PostProcessor.pt`）封装为无头可复用动作先验工具（`motion_prior/ai4anim_g1_retargeter.py`），按 Froude 动力学相似律生成 5 速段对称人类步态库 + `1,074` 条 50 Hz AMP 专家转移并接入 `mujoco_warp 4.1.0` 原生 GPU PPO（DeepMimic 模仿 + 50% RSI + 在线 LSGAN/R1-GP AMP 判别器 + EMA `α=0.65` 低通动作滤波 + 二阶 Action Jerk 抑制）：**彻底根除 Week 5 基线的 `8.5 Hz` 高频哆嗦共振峰（`>6 Hz` 速度谱能量 `93.4% → 32.2%`，下肢 Jerk RMS 骤降 `3.04×` / 动作二阶 Jerk 降低 `3.78×`，人类步态 13-DoF RMSE 改善 `44.7%` 至 `5.55°`）**，同时保持 V100 `1,024/1,024`（`100%`）、Mac 10-trial `10/10` 与 3× `±40 N` 侧推全存活、双掌 3D 误差 `1.19–1.41 cm`、包裹倾角更平稳（`0.58°–0.63°`），V100 ↔ Mac 跨引擎误差仅 `Δ_ee = 0.05 cm / Δ_tilt = 0.01°`！
+11. **Milestone 11 — AI4AnimationPy 人类动作先验工具 + 在线 AMP + 镜像对称残差类人全身移动操作（Week 6 v1 → v2）**：将 Meta FAIR [`facebookresearch/ai4animationpy`](https://github.com/facebookresearch/ai4animationpy) 封装为无头可复用动作先验工具（`motion_prior/ai4anim_g1_retargeter.py`）；在 v1 根除 `8.5 Hz` 高频哆嗦后，v2 进一步诊断并根治“双支撑偏高（75%）+ 脚掌擦地打滑 + 左右脚微瘸”四大痛点——引入 **Reference Feedforward + Residual 下肢控制 + `rsl_rl` 原生 Mirror Symmetry（镜像增强 + 对称损失）+ 足端防滑/净离地/腾空三件套 + G1 平底脚动态步频重标定（`0.88–1.18 s`）**：将 `>6 Hz` 高频抖动从 W5 基线的 `92.7%` 一举压至 **`6.8%`**、下肢 Jerk 平滑 **`5.04×`**、双支撑占比 **`74.7% → 20.7%`**、支撑脚打滑 **`0.388 → 0.061 m/s`**、左右膝对称误差降至 **`0.07°`（`63.1°/63.2°`）**、人类步态 13-DoF RMSE 降至 **`3.25°–3.81°`**、1.0 kg 双掌 3D 误差达亚厘米 **`0.73–0.82 cm`**、包裹倾角 **`0.30°–0.32°`**，V100 `1,024/1,024` 与 Mac `10/10` + 3× `±40 N` 侧推 100% 全存活且 V100 ↔ Mac 跨引擎误差 **`Δ_vx = 0.0005 m/s / Δ_tilt = 0.00° / Δ_DS = 0.0%`**！
 
 ---
 
 ## 🎬 效果展示
 
-### Week 6 突破：AI4AnimationPy 人类动作先验 + 在线 AMP 去抖类人全身移动操作（Milestone 11）
+### Week 6 终极突破（v2）：AI4AnimationPy 残差前馈 + 镜像对称丝滑类人全身移动操作（Milestone 11）
 
-针对纯启发式 0.8 s 时钟 PPO 训练出的双足策略存在明显高频抖动（频谱实测 `93.4%` 下肢速度能量集中在 `>6 Hz` 哆嗦共振峰）的问题，本里程碑将 Meta FAIR [`facebookresearch/ai4animationpy`](https://github.com/facebookresearch/ai4animationpy) 封装为无头运动先验工具（[`motion_prior/ai4anim_g1_retargeter.py`](motion_prior/ai4anim_g1_retargeter.py)），经 MuJoCo 4.1 FK 校验重定向至 Unitree G1 13-DoF 下肢+腰部，并在 V100 `mujoco_warp 4.1.0` 中以 `107,696 sim-steps/s`（`2,048` 并发 × `600` iters / `1.18 亿` 物理步）融合 **DeepMimic 模仿 + 在线 AMP 风格判别器 + EMA 低通滤波（`α=0.65`）+ 二阶 Jerk 惩罚**，实现自然类人步态 + 3× `±40 N` 抗推搡 + 1.0 kg 双臂动态搬运与质心补偿：
+针对 v1 初版仍存在的 4 个步态不够流畅根因（双支撑占比 `74.7%` 偏高、支撑脚打滑 `0.39 m/s`、`action_scale` 截断膝摆引发左/右膝不对称 `8.27°`、慢走周期 `1.40 s` 不适配硬平底脚），**Week 6 v2** 采用 **Reference Feedforward + Residual**（`q_target_leg = q_ref(v, φ) + 0.25·a_res`）、**`rsl_rl` 原生 Mirror Symmetry**（数据增强 + 对称损失）、**足端防滑/9.5 cm 净离地/腾空时间三件套** 与 **G1 动态步频重标定（`0.88–1.18 s`）**，在 V100 `mujoco_warp 4.1.0` 训练 800 iters（`157.3M` 物理步 / `97,266 sim-sps`），实现优化前后肉眼可见的“拖地不对称 → 丝滑对称大步迈进”质变：
 
-![Week 5 Baseline vs Week 6 AI4AnimationPy + AMP Human-Like Side-by-Side Comparison](assets/g1_23dof_humanlike_vs_baseline.gif)
+![Week 6 v1 (Before) vs Week 6 v2 (After) Side-by-Side Comparison](assets/g1_23dof_humanlike_v2_vs_v1.gif)
 
-> 📹 **高清左右同屏对比视频**：[`assets/g1_23dof_humanlike_vs_baseline.mp4`](assets/g1_23dof_humanlike_vs_baseline.mp4)（左：Week 5 基线 PPO vs 右：Week 6 AI4AnimationPy + AMP 类人步态，1280×596 @ 25 FPS，相同 14 s 四阶段 1.0 kg 搬运编排 + 3× ±40 N 红色推力冲击）
+> 📹 **优化前后左右同屏对比视频**：[`assets/g1_23dof_humanlike_v2_vs_v1.mp4`](assets/g1_23dof_humanlike_v2_vs_v1.mp4)（左：Week 6 v1 优化前 vs 右：Week 6 v2 丝滑对称重构版，1280×596 @ 25 FPS，同条件 14 s 四阶段 1.0 kg 搬运编排 + 3× ±40 N 侧推）；另附 Week 5 基线 vs Week 6 v1 对比视频 [`assets/g1_23dof_humanlike_vs_baseline.mp4`](assets/g1_23dof_humanlike_vs_baseline.mp4)
+
+![Week 6 v2 Fluid Symmetric Human-Like 6-Frame Storyboard](assets/g1_23dof_humanlike_v2_filmstrip.png)
+
+![3-Generation Evolution W5 Baseline to W6 v1 to W6 v2 Verification](assets/g1_23dof_humanlike_v2_comparison.png)
 
 ![AI4AnimationPy to Unitree G1 23-DoF Retargeting & MuJoCo FK Verification](assets/g1_ai4anim_retarget_verify.png)
 
-![Week 6 Human-Like Whole-Body Loco-Manipulation 6-Frame Storyboard](assets/g1_23dof_humanlike_filmstrip.png)
-
-![Week 5 Baseline vs Week 6 AI4AnimationPy + AMP Anti-Trembling & PSD Telemetry](assets/g1_23dof_humanlike_telemetry.png)
-
-| 同条件对标评测（Mac 原生 `MuJoCo 4.1.0`，`1.0 kg` 物理双掌负载） | 存活率 | 下肢 12-DoF Jerk RMS (`rad/s³`) | 动作二阶 Jerk (`‖Δ²a‖`) | 高频抖动占比 (`>6 Hz` PSD) | 人类步态 13-DoF RMSE | 双掌 3D 误差 | 包裹倾角 |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Week 5 基线 PPO**（14s 编排 + 3× `±40 N` 侧推） | `100%` (3/3) | `7,880.2` | `0.830` | `93.41%` | `11.32°` | `1.16 cm` | `0.68°` |
-| **Week 6 AI4AnimationPy + AMP**（14s 编排 + 3× `±40 N` 侧推） | **`100%` (3/3)** | **`2,830.6` (-64.1%)** | **`0.227` (-72.7%)** | **`32.18%` (-61.2 pp)** | **`6.82°` (-39.8%)** | **`1.41 cm`** | **`0.63°`** |
-| **Week 5 基线 PPO**（10 组随机 5D 指令盲测） | `10/10` | `6,985.1` | `0.756` | `92.63%` | `10.04°` | `1.06 cm` | `0.66°` |
-| **Week 6 AI4AnimationPy + AMP**（10 组随机 5D 指令盲测） | **`10/10`** | **`2,337.7` (-66.5%)** | **`0.199` (-73.7%)** | **`32.60%` (-60.0 pp)** | **`5.55°` (-44.7%)** | **`1.19 cm`** | **`0.63°`** |
-| **V100 `mujoco_warp 4.1.0` ↔ Mac 跨引擎差距**（14s 无推编排） | V100 `1,024/1,024` | — | `0.182` (V100) | — | `Δ = 0.17°` | **`Δ = 0.05 cm`** | **`Δ = 0.01°`** |
+| 三代演进同条件对标（Mac 原生 `MuJoCo 4.1.0`，`1.0 kg` 物理双掌负载，14s 编排 + 3× `±40 N` 侧推） | 存活 | 高频抖动 (`>6 Hz` PSD) | 下肢 Jerk RMS (`rad/s³`) | 动作二阶 Jerk (`‖Δ²a‖`) | 双支撑占比 (`<5.5cm`) | 支撑脚打滑 (`m/s`) | 摆动脚峰高 (`cm`) | 左右膝峰值 & 差值 | 人类步态 RMSE | 速度 `vx MAE` | 双掌 3D 误差 / 倾角 |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Week 5 基线 PPO**（启发式 0.8s） | `100%` | `92.74%` | `8,046.2` | `0.860` | `85.8%` | `0.451` | `6.80` | `35.3° / 33.5°` (`1.8°`) | `11.36°` | `0.185` | `1.15 cm / 0.70°` |
+| **Week 6 v1**（AI4Anim 模仿 + AMP） | `100%` | `32.18%` | `2,830.6` | `0.227` | `74.7%` | `0.388` | `8.66` | `48.3° / 52.0°` (`3.6°`, 稳态 `8.3°`) | `6.82°` | `0.155` | `1.41 cm / 0.63°` |
+| **Week 6 v2（残差前馈 + 镜像对称 + 防滑）** | **`100%`** | **`6.80%`** | **`1,597.9`** | **`0.093`** | **`20.7%`** | **`0.061`** | **`13.46`** | **`63.4° / 63.5°` (`0.17°`, 稳态 `0.07°`!)** | **`3.81°`** | **`0.040`** | **`0.82 cm / 0.32°`** |
+| **Week 6 v2（10 组随机 5D 指令盲测）** | **`10/10`** | **`7.89%`** | **`1,433.0`** | **`0.085`** | **`21.4%`** | **`0.071`** | **`12.78`** | **差值 `0.23°`** | **`3.25°`** | **`0.038`** | **`0.73 cm / 0.35°`** |
+| **V100 `mujoco_warp` ↔ Mac 跨引擎域差** | V100 `1,024/1,024` | — | — | `0.062` (V100) | **`Δ = 0.0%`** | `0.047` (V100) | `13.07` (V100) | — | **`Δ = 0.08°`** | **`Δ = 0.0005`** | **`Δ = 0.06 cm / 0.00°`** |
 
 ---
 

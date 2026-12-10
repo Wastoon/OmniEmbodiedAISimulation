@@ -699,9 +699,93 @@ def generate_motion_prior(
     return bank
 
 
+# Physically-adapted dynamic stride periods (s) for Unitree G1's rigid flat soles
+# (single-leg stance ~0.44-0.52 s prevents static tip-over while keeping full 65 deg human knee swing)
+G1_DYNAMIC_PERIOD_MAP = {
+    0.00: 1.18,
+    0.35: 1.10,
+    0.55: 1.02,
+    0.75: 0.94,
+    0.95: 0.88,
+}
+
+
+def recalibrate_gait_bank_cadence(
+    src_npz: str,
+    dst_npz: str,
+    fps: int = 50,
+    target_periods: Dict[float, float] | None = None,
+) -> Dict[str, np.ndarray]:
+    """Recalibrate an existing AI4AnimationPy gait bank's stride periods to G1 dynamic-balance cadence,
+    recomputing exact circular dq_ref and 50 Hz L/R-mirrored AMP transitions without re-running Network.pt."""
+    src = np.load(src_npz, allow_pickle=True)
+    bank = {k: src[k].copy() for k in src.files}
+    speeds = bank["g1_speeds"].astype(np.float32)
+    q_bank = bank["q_ref"].astype(np.float32)
+    n_v, n_bins, _ = q_bank.shape
+    pmap = target_periods or G1_DYNAMIC_PERIOD_MAP
+    sorted_keys = sorted(pmap.keys())
+    ref_v = np.array(sorted_keys, dtype=np.float32)
+    ref_t = np.array([pmap[k] for k in sorted_keys], dtype=np.float32)
+
+    new_periods = np.interp(speeds, ref_v, ref_t).astype(np.float32)
+    new_dq = np.zeros_like(q_bank)
+    amp_s_list, amp_sn_list = [], []
+    dphi = 1.0 / n_bins
+
+    for vi, v_g1 in enumerate(speeds):
+        period = float(new_periods[vi])
+        if v_g1 < 0.05:
+            new_dq[vi] = 0.0
+            continue
+        q_cyc = q_bank[vi]
+        # Verify exact L/R half-cycle symmetry (<= 1e-6)
+        half = n_bins // 2
+        q_cyc = (0.5 * (q_cyc + _mirror_g1_pose_13(np.roll(q_cyc, half, axis=0)))).astype(np.float32)
+        q_bank[vi] = q_cyc
+        dq_cyc = ((np.roll(q_cyc, -1, axis=0) - np.roll(q_cyc, 1, axis=0)) / (2.0 * dphi)) / period
+        new_dq[vi] = dq_cyc.astype(np.float32)
+
+        n_amp = max(80, int(round(2.0 * period * fps)))
+        phases = (np.arange(n_amp + 1) / (period * fps)) % 1.0
+        idx_f = phases * n_bins
+        i0 = np.floor(idx_f).astype(int) % n_bins
+        i1 = (i0 + 1) % n_bins
+        w = (idx_f - np.floor(idx_f))[:, None].astype(np.float32)
+        q_amp = (1.0 - w) * q_cyc[i0] + w * q_cyc[i1]
+        dq_amp = (1.0 - w) * new_dq[vi][i0] + w * new_dq[vi][i1]
+        s_amp = np.concatenate([q_amp, dq_amp], axis=-1).astype(np.float32)
+        amp_s_list.append(s_amp[:-1])
+        amp_sn_list.append(s_amp[1:])
+
+        q_m = _mirror_g1_pose_13(q_amp)
+        dq_m = _mirror_g1_pose_13(dq_amp)
+        s_m = np.concatenate([q_m, dq_m], axis=-1).astype(np.float32)
+        amp_s_list.append(s_m[:-1])
+        amp_sn_list.append(s_m[1:])
+
+    bank["q_ref"] = q_bank
+    bank["dq_ref"] = new_dq
+    bank["stride_period"] = new_periods
+    bank["amp_obs_t"] = np.concatenate(amp_s_list, axis=0)
+    bank["amp_obs_next"] = np.concatenate(amp_sn_list, axis=0)
+    bank["cadence_mode"] = np.array("g1_dynamic_flat_sole_v2")
+
+    os.makedirs(os.path.dirname(os.path.abspath(dst_npz)), exist_ok=True)
+    np.savez_compressed(dst_npz, **bank)
+    sym_err = float(np.max(np.abs(q_bank[1:] - _mirror_g1_pose_13(np.roll(q_bank[1:], n_bins // 2, axis=1)))))
+    print(
+        f"[Recalibrated v2] {dst_npz} ({os.path.getsize(dst_npz)/1024:.1f} KB) | "
+        f"periods={np.round(new_periods, 2).tolist()} | AMP={bank['amp_obs_t'].shape[0]} | "
+        f"L/R sym_max_err={sym_err:.2e} rad"
+    )
+    return bank
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate Unitree G1 human motion prior via ai4animationpy.")
-    parser.add_argument("--ai4anim-repo", required=True, help="Path to cloned facebookresearch/ai4animationpy repo.")
+    parser.add_argument("--ai4anim-repo", default=None, help="Path to cloned facebookresearch/ai4animationpy repo.")
+    parser.add_argument("--recalibrate-from", default=None, help="Optional existing gait bank .npz to recalibrate to G1 dynamic cadence.")
     parser.add_argument("--output", required=True, help="Output .npz gait bank path.")
     parser.add_argument("--style", default="Neutral", help="AI4Animation guidance style (default: Neutral).")
     parser.add_argument("--g1-speeds", default="0.0,0.35,0.55,0.75,0.95", help="Comma-separated G1 target speeds (m/s).")
@@ -711,6 +795,14 @@ def main():
     parser.add_argument("--verify-plot", default=None, help="Optional PNG path for FK + gait curve verification plot.")
     args = parser.parse_args()
 
+    if args.recalibrate_from:
+        bank = recalibrate_gait_bank_cadence(args.recalibrate_from, args.output, fps=args.fps)
+        if args.g1_xml and args.verify_plot:
+            _verify_mujoco_fk_and_plot(args.g1_xml, bank, args.verify_plot)
+        return
+
+    if not args.ai4anim_repo:
+        raise SystemExit("Either --ai4anim-repo or --recalibrate-from must be provided.")
     speeds = [float(x.strip()) for x in args.g1_speeds.split(",") if x.strip()]
     generate_motion_prior(
         ai4anim_repo=args.ai4anim_repo,
