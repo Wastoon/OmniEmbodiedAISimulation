@@ -1,0 +1,149 @@
+{
+  "num_base_clips": 13,
+  "num_total_with_mirrors": 26,
+  "clips": [
+    {
+      "clip_name": "ai4anim_idle",
+      "source": "facebookresearch/ai4animationpy",
+      "text_prompt": "A person stands calmly in place.",
+      "frames": 150,
+      "duration_s": 3.0,
+      "vx_mean_mps": 0.0,
+      "wz_max_rps": 0.0,
+      "pelvis_z_mean_m": 0.788,
+      "is_cyclic": true
+    },
+    {
+      "clip_name": "ai4anim_walk",
+      "source": "facebookresearch/ai4animationpy (Neutral)",
+      "text_prompt": "A person walks forward smoothly in neutral style.",
+      "frames": 225,
+      "duration_s": 4.5,
+      "vx_mean_mps": 0.759,
+      "wz_max_rps": 0.0,
+      "pelvis_z_mean_m": 0.781,
+      "is_cyclic": false
+    },
+    {
+      "clip_name": "ai4anim_bigsteps",
+      "source": "facebookresearch/ai4animationpy (BigSteps)",
+      "text_prompt": "A person walks forward with energetic big steps.",
+      "frames": 225,
+      "duration_s": 4.5,
+      "vx_mean_mps": 1.03,
+      "wz_max_rps": 0.0,
+      "pelvis_z_mean_m": 0.722,
+      "is_cyclic": false
+    },
+    {
+      "clip_name": "ai4anim_run",
+      "source": "facebookresearch/ai4animationpy (run1_subject2.npz mocap)",
+      "text_prompt": "A person jogs and runs forward athletically.",
+      "frames": 200,
+      "duration_s": 4.0,
+      "vx_mean_mps": 1.462,
+      "wz_max_rps": 1.348,
+      "pelvis_z_mean_m": 0.742,
+      "is_cyclic": false
+    },
+    {
+      "clip_name": "kimodo_walk",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "text_prompt": "A person walks forward at a steady natural pace.",
+      "frames": 224,
+      "duration_s": 4.48,
+      "vx_mean_mps": 1.126,
+      "wz_max_rps": 0.678,
+      "pelvis_z_mean_m": 0.76,
+      "is_cyclic": false
+    },
+    {
+      "clip_name": "kimodo_jog",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "text_prompt": "A person jogs forward smoothly at a moderate running pace.",
+      "frames": 199,
+      "duration_s": 3.98,
+      "vx_mean_mps": 1.689,
+      "wz_max_rps": 0.809,
+      "pelvis_z_mean_m": 0.76,
+      "is_cyclic": false
+    },
+    {
+      "clip_name": "kimodo_turn_left",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "text_prompt": "A person walks forward and smoothly turns to the left.",
+      "frames": 224,
+      "duration_s": 4.48,
+      "vx_mean_mps": 0.969,
+      "wz_max_rps": 1.136,
+      "pelvis_z_mean_m": 0.765,
+      "is_cyclic": false
+    },
+    {
+      "clip_name": "kimodo_squat",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "text_prompt": "A person stands, bends down into a squat, and stands back up.",
+      "frames": 224,
+      "duration_s": 4.48,
+      "vx_mean_mps": 0.003,
+      "wz_max_rps": 0.511,
+      "pelvis_z_mean_m": 0.612,
+      "is_cyclic": false
+    },
+    {
+      "clip_name": "kimodo_wave",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "text_prompt": "A person stands in place and waves hello happily with their right hand.",
+      "frames": 199,
+      "duration_s": 3.98,
+      "vx_mean_mps": 0.003,
+      "wz_max_rps": 1.528,
+      "pelvis_z_mean_m": 0.783,
+      "is_cyclic": false
+    },
+    {
+      "clip_name": "kimodo_carry_box",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "text_prompt": "A person walks forward carrying a medium box in front of their chest with both hands.",
+      "frames": 224,
+      "duration_s": 4.48,
+      "vx_mean_mps": 0.879,
+      "wz_max_rps": 0.633,
+      "pelvis_z_mean_m": 0.76,
+      "is_cyclic": false
+    },
+    {
+      "clip_name": "kimodo_boxing",
+      "source": "nvidia/Kimodo-G1-RP-v1",
+      "text_prompt": "A person stands in an athletic stance and throws two light punches forward.",
+      "frames": 199,
+      "duration_s": 3.98,
+      "vx_mean_mps": -0.003,
+      "wz_max_rps": 1.064,
+      "pelvis_z_mean_m": 0.772,
+      "is_cyclic": false
+    },
+    {
+      "clip_name": "hybrik_taiji",
+      "source": "jeffffffli/HybrIK (HRNet-W48 video->3D SMPL->G1)",
+      "text_prompt": "perform tai chi martial arts form from monocular RGB video",
+      "frames": 299,
+      "duration_s": 5.98,
+      "vx_mean_mps": 0.0,
+      "wz_max_rps": 0.927,
+      "pelvis_z_mean_m": 0.779,
+      "is_cyclic": false
+    },
+    {
+      "clip_name": "hybrik_dance",
+      "source": "jeffffffli/HybrIK (HRNet-W48 video->3D SMPL->G1)",
+      "text_prompt": "perform energetic dance sequence from monocular RGB video",
+      "frames": 299,
+      "duration_s": 5.98,
+      "vx_mean_mps": 0.0,
+      "wz_max_rps": 1.521,
+      "pelvis_z_mean_m": 0.792,
+      "is_cyclic": false
+    }
+  ]
+}
