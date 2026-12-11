@@ -35,6 +35,10 @@
 
 ### Week 12 场景自适应零穿模闭环（Milestone 17）：物理硬约束 + VLM 外环语义 Critic 驱动 Residual PPO + 抓握真实 Blender 原生陶瓷碗
 
+![Week 12 Real Blender 4.5 EEVEE Next Full Interaction Video: Unitree G1 Carrying Native White Ceramic Bowl Zero-Collision](assets/w12_blender_native_interaction.gif)
+
+> 🎬 **Blender 4.5 EEVEE Next 实景交互完整高清视频（原生白色陶瓷碗零穿模抓握-绕椅搬运-放稳，13.1 s / 854×480）**：[`assets/w12_blender_native_interaction.mp4`](assets/w12_blender_native_interaction.mp4)
+
 ![Week 12 Real Blender 4.5 EEVEE Next Hero Render: Unitree G1 Carrying Native White Ceramic Bowl Zero-Collision](assets/w12_blender_native_hero.png)
 
 ![Week 12 Real Blender 4.5 EEVEE Next 6-Phase Storyboard: Native White Ceramic Bowl Adaptation](assets/w12_blender_native_eevee_filmstrip.png)
@@ -54,6 +58,11 @@
 >   --critic_backend siglip_qwen_mps --wandb_mode online \
 >   --export_blend ~/Downloads/AI43_001/AI043_001_G1_Adapted_NativeObj.blend
 >
+> # 渲染任意烘焙后的 Blender 工程为 EEVEE Next 完整交互视频 (.mp4 + .gif)
+> python sim/blender_render_video.py \
+>   --blend ~/Downloads/AI43_001/AI043_001_G1_Adapted_NativeObj.blend \
+>   --out_mp4 assets/w12_blender_native_interaction.mp4 --out_gif assets/w12_blender_native_interaction.gif
+>
 > # V100 32GB 云端运行 2,048 并发 mujoco_warp 内环高吞吐残差 PPO 适配
 > python train/w12_scene_residual_ppo_mjwarp.py --num_envs 2048 --object_key white_ceramic_bowl --outer_rounds 3
 > ```
@@ -61,6 +70,10 @@
 ---
 
 ### Week 11 真实场景突破（Milestone 16）：真实 LLM 任务图 + `160°` 鱼眼视觉 + 真实 Blender 北欧厨房双向物理交互
+
+![Week 11 Real Blender 4.5 EEVEE Next Full Kitchen Interaction Video: Carry + Place + Wave](assets/w11_blender_kitchen_interaction.gif)
+
+> 🎬 **Blender 4.5 EEVEE Next 实景交互完整高清视频（北欧厨房搬运-橡木餐桌放置-挥手直立，22.5 s / 854×480）**：[`assets/w11_blender_kitchen_interaction.mp4`](assets/w11_blender_kitchen_interaction.mp4)
 
 ![Week 11 Real Blender 4.5 EEVEE Next Hero Render: Unitree G1 Carrying Crate Across AI043_001 Kitchen](assets/w11_blender_kitchen_hero.png)
 
