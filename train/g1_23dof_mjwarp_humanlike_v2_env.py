@@ -297,7 +297,8 @@ class G1HumanLikeV2LocoManipEnv:
         # ---- Build MuJoCo Warp 4.1.0 physics ----
         wp.init()
         self.mj_model, self.mj_data = build_g1_locomanip_mjcf_model(
-            mjcf_path, payload_mass_per_hand=PAYLOAD_MASS_PER_HAND_KG
+            mjcf_path,
+            payload_mass_per_hand=float(self.cfg.get("payload_mass_per_hand", PAYLOAD_MASS_PER_HAND_KG)),
         )
         self.m_gpu = mjw.put_model(self.mj_model)
         if hasattr(self.m_gpu, "opt") and hasattr(self.m_gpu.opt, "warn_overflow"):
