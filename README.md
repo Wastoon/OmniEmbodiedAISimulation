@@ -48,9 +48,12 @@
 | **开放词表 VLM 3D 定位（8 随机多干扰场景）** | V100 EGL · `google/siglip-base-patch16-224` | **`8/8 (100.0%)`** | **`9.51 cm`**（红箱 `1.4–2.1 cm`） | —（延迟 `23–42 ms` 稳态） | — |
 | **端到端零真值视觉 HOI（10 随机房间 + 干扰箱）** | Mac MuJoCo 4.1 · `head_rgbd_cam` + `Omni-NSM v5` | **红箱 `10/10` · 平台 `10/10`** | **红箱 `0.28 cm` · 平台 `5.61 cm`** | **`8/10 (80.0%)`**（追平 Oracle 基线！） | **`9.89 cm`** |
 
-> 👁️ **macOS 一键复现 Week 10 零真值第一视角视觉闭环评测**：
+> 👁️ **macOS 一键体验 Week 10 零真值第一视角视觉闭环（`mjpython --viewer` 实时交互 & 全量 10 轮基准评测）**：
 > ```bash
 > conda activate embodied-mac
+> # 实时 3D 交互窗口（按 '[' / ']' 可切 G1 头部第一视角 head_rgbd_cam，终端可随时输入新指令！）
+> mjpython sim/w10_visual_hoi_sim.py --mjcf assets_robots/g1_description/g1_23dof.xml --prompt "把红色箱子搬到蓝色平台上" --seed 0 --viewer
+> # 全量 10 轮随机零真值闭环基准 + 双屏高清视频渲染
 > python sim/w10_visual_hoi_sim.py --mjcf assets_robots/g1_description/g1_23dof.xml
 > ```
 
@@ -107,7 +110,10 @@
 > 🎮 **macOS 一键体验 `Omni-NSM v5` 单模型全能小脑（`mjpython`）**：
 > ```bash
 > conda activate embodied-mac
+> # 默认进入真实物理 HOI 搬运，终端可随时输入 wave/squat/boxing/taiji/dance/chain/push/hoi 无缝切换技能
 > mjpython sim/g1_23dof_omni_nsm_v5_sim.py --mjcf assets_robots/g1_description/g1_23dof.xml --viewer
+> # 或直接启动完整单 ONNX 跨领域长链路演示（搬运+30N抗推 -> 站稳 -> 深蹲 -> 挥手 -> 拳击 -> 太极）
+> mjpython sim/g1_23dof_omni_nsm_v5_sim.py --mjcf assets_robots/g1_description/g1_23dof.xml --viewer --demo_chain
 > ```
 
 ![Week 8 v5 Unified Omni-NSM 8-Frame Cross-Domain Storyboard](assets/g1_23dof_omni_nsm_v5_filmstrip.png)

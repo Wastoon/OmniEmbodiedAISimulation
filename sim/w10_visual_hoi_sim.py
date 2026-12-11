@@ -28,7 +28,10 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import queue
 import sys
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -625,6 +628,153 @@ def _render_w10_dualview_showcase(model: mujoco.MjModel, agent: ZeroOracleVisual
     plt.close(fig)
 
 
+def _parse_w10_prompt(prompt: str, seed: int = 0) -> tuple[str, str, str, float, float, float]:
+    """Parse Chinese/English natural-language instruction into randomized room layout & open-vocab text queries."""
+    low = prompt.lower()
+    rng = np.random.default_rng(seed)
+
+    # Box query (open-vocab text passed to VLM / RGB-D grounder)
+    if "red" in low or "红" in prompt:
+        bp = "red box" if ("red" in low and "红" not in prompt) else "红色箱子"
+    else:
+        bp = "红色箱子"
+
+    # Destination color & text query
+    if "绿" in prompt or "green" in low:
+        dcol = "green"
+        dp = "green platform" if ("green" in low and "绿" not in prompt) else "绿色平台"
+    elif "蓝" in prompt or "blue" in low:
+        dcol = "blue"
+        dp = "blue platform" if ("blue" in low and "蓝" not in prompt) else "蓝色平台"
+    else:
+        dcol = "blue" if (seed % 2 == 0) else "green"
+        dp = "蓝色平台" if dcol == "blue" else "绿色平台"
+
+    # Target platform side/angle (distractor platform automatically placed on opposite side!)
+    if "左" in prompt or "left" in low:
+        ang = float(rng.uniform(0.88, 1.05))
+    elif "右" in prompt or "right" in low:
+        ang = -float(rng.uniform(0.88, 1.05))
+    else:
+        sign = 1.0 if (dcol == "green" and seed % 2 == 0) or (dcol == "blue" and seed % 2 == 1) else -1.0
+        ang = sign * float(rng.uniform(0.88, 1.02))
+
+    dist_ab = float(rng.uniform(1.80, 1.88))
+    start_yaw_offset = float(rng.choice([-0.10, -0.08, 0.08, 0.10]))
+    return bp, dp, dcol, ang, dist_ab, start_yaw_offset
+
+
+def run_interactive_viewer(
+    model: mujoco.MjModel,
+    ctrl: OmniNSMController,
+    vlm_backend: str = "openvocab_rgbd",
+    init_prompt: str = "把红色箱子搬到蓝色平台上",
+    seed: int = 0,
+) -> None:
+    """Interactive macOS mjpython 3D viewer for Week 10 Zero-Oracle Egocentric Vision + VLM 3D Grounding."""
+    import mujoco.viewer as mj_viewer
+
+    grounder = Qwen25VL3DGrounder() if vlm_backend == "qwen25vl" else OpenVocabRGBDGrounder()
+    agent = ZeroOracleVisualHOIAgent(model, ctrl, grounder, vision_every_n=5)
+    data = mujoco.MjData(model)
+
+    cur_seed = seed
+    bp, dp, dcol, ang, dab, syaw = _parse_w10_prompt(init_prompt, seed=cur_seed)
+    gt = agent.setup_randomized_room(data, bp, dp, dcol, ang, dab, syaw, start_dist_a=1.25, start_lat=0.0)
+    print(
+        "\n=== Week 10: Zero-Oracle Egocentric Vision + VLM 3D Grounding Interactive Viewer ===\n"
+        f"  当前指令: \"{init_prompt}\" (目标查询: '{bp}' -> '{dp}', 干扰箱+异色干扰平台已随机布置, 推理期零真值坐标!)\n"
+        "  提示: 可以在 MuJoCo 窗口中按 '[' / ']' 切换视角（包含 G1 头部第一视角 `head_rgbd_cam`！）\n"
+        "  在终端输入任意新指令即可重新随机布景并触发自主视觉搜寻搬运:\n"
+        "    示例1: 把红色箱子搬到绿色平台上\n"
+        "    示例2: 把红色箱子搬到右侧蓝色平台上\n"
+        "    示例3: Move the red box onto the green platform\n"
+        "    输入 'reset' 换一个随机种子重置房间，'quit' 退出。\n",
+        flush=True,
+    )
+
+    cmd_q: queue.Queue[str] = queue.Queue()
+    stop_ev = threading.Event()
+
+    def _stdin_loop() -> None:
+        while not stop_ev.is_set():
+            try:
+                line = sys.stdin.readline()
+                if not line:
+                    break
+                cmd_q.put(line.strip())
+            except Exception:
+                break
+
+    threading.Thread(target=_stdin_loop, daemon=True).start()
+
+    step_i = 0
+    last_phase = ""
+    reported_box = False
+    reported_dst = False
+    reported_done = False
+
+    try:
+        with mj_viewer.launch_passive(model, data) as v:
+            v.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
+            v.cam.trackbodyid = ctrl.pelvis_bid
+            v.cam.distance = 3.05
+            v.cam.elevation = -22.0
+            v.cam.azimuth = 135.0
+
+            while v.is_running():
+                t0 = time.perf_counter()
+                while not cmd_q.empty():
+                    raw = cmd_q.get_nowait()
+                    if not raw:
+                        continue
+                    low = raw.lower()
+                    if low in ("quit", "exit"):
+                        stop_ev.set()
+                        return
+                    if low == "reset":
+                        cur_seed += 1
+                        bp, dp, dcol, ang, dab, syaw = _parse_w10_prompt(init_prompt, seed=cur_seed)
+                    else:
+                        init_prompt = raw
+                        cur_seed += 1
+                        bp, dp, dcol, ang, dab, syaw = _parse_w10_prompt(raw, seed=cur_seed)
+                    gt = agent.setup_randomized_room(data, bp, dp, dcol, ang, dab, syaw, start_dist_a=1.25, start_lat=0.0)
+                    step_i = 0
+                    last_phase = ""
+                    reported_box = reported_dst = reported_done = False
+                    print(f"  [W10 Vision] 新随机场景(seed={cur_seed}) -> '{bp}' -> '{dp}' (零真值视觉搜寻启动)", flush=True)
+
+                info = agent.step(data, step_i)
+                step_i += 1
+                for _ in range(4):
+                    mujoco.mj_step(model, data)
+                v.sync()
+
+                if info["vis_phase"] != last_phase:
+                    last_phase = info["vis_phase"]
+                    print(f"  [W10 Phase] {last_phase} (t={step_i*0.02:5.2f}s, Pitch={info['torso_pitch_deg']:+4.1f}deg)", flush=True)
+                if info["box_locked"] and not reported_box:
+                    reported_box = True
+                    err_cm = float(np.linalg.norm(info["est_box_pos"][:2] - gt["gt_box_xy"])) * 100.0
+                    print(f"  [W10 Grounded] 视觉锁定 '{bp}' 3D=({info['est_box_pos'][0]:.2f}, {info['est_box_pos'][1]:.2f}m) | 事后校验误差={err_cm:.2f}cm", flush=True)
+                if info["dst_locked"] and not reported_dst:
+                    reported_dst = True
+                    err_cm = float(np.linalg.norm(info["est_tb_pos"][:2] - gt["gt_tgt_table_xy"])) * 100.0
+                    print(f"  [W10 Grounded] 视觉锁定 '{dp}' 3D=({info['est_tb_pos'][0]:.2f}, {info['est_tb_pos'][1]:.2f}m) | 事后校验误差={err_cm:.2f}cm", flush=True)
+                if info["vis_succeeded"] and not reported_done:
+                    reported_done = True
+                    fin_cm = float(np.linalg.norm(data.qpos[30:32] - gt["gt_tgt_goal_xy"])) * 100.0
+                    print(f"  [W10 Mission] 零真值视觉搬运放置完成！最终放置误差={fin_cm:.2f}cm，继续保持站稳（可输入新指令或 'reset'）", flush=True)
+
+                dt_rem = 0.02 - (time.perf_counter() - t0)
+                if dt_rem > 0:
+                    time.sleep(dt_rem)
+    finally:
+        stop_ev.set()
+        agent.close()
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Week 10 Zero-Oracle Egocentric Vision + VLM 3D Grounding HOI")
     p.add_argument("--mjcf", type=str, default=str(REPO_ROOT / "assets_robots/g1_description/g1_23dof.xml"))
@@ -632,6 +782,10 @@ def main() -> None:
     p.add_argument("--vlm_backend", type=str, default="openvocab_rgbd", choices=["openvocab_rgbd", "qwen25vl"])
     p.add_argument("--out_dir", type=str, default=str(REPO_ROOT / "assets"))
     p.add_argument("--no_media", action="store_true")
+    p.add_argument("--viewer", action="store_true", help="Launch interactive macOS mjpython 3D viewer (press '['/']' to switch to head_rgbd_cam!)")
+    p.add_argument("--interactive", action="store_true", help="Alias for --viewer")
+    p.add_argument("--prompt", type=str, default="把红色箱子搬到蓝色平台上", help="Initial natural-language command in --viewer mode")
+    p.add_argument("--seed", type=int, default=0, help="Room randomization seed in --viewer mode")
     args = p.parse_args()
 
     mjcf_path = Path(args.mjcf)
@@ -642,6 +796,15 @@ def main() -> None:
 
     model, _ = build_g1_w10_egocentric_mjcf_model(str(mjcf_path), visual_studio=True)
     ctrl = OmniNSMController(model, omni_onnx_path=args.onnx)
+    if args.viewer or args.interactive:
+        run_interactive_viewer(
+            model,
+            ctrl,
+            vlm_backend=args.vlm_backend,
+            init_prompt=args.prompt,
+            seed=args.seed,
+        )
+        return
     summary = run_week10_benchmark(model, ctrl, Path(args.out_dir), vlm_backend=args.vlm_backend, render_media=not args.no_media)
     print("\n=== WEEK 10 ZERO-ORACLE VISUAL HOI SUMMARY ===", flush=True)
     print(json.dumps({k: v for k, v in summary.items() if k != "trials"}, indent=2, ensure_ascii=False), flush=True)

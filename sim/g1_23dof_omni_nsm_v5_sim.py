@@ -951,6 +951,217 @@ def render_suite_c_cross_domain_showcase(model: mujoco.MjModel, ctrl: OmniNSMCon
     return {"cross_domain_chain_survived": not fell, "duration_s": round(ts_l[-1], 2), "reached_phase": phase}
 
 
+def run_interactive_viewer(
+    model: mujoco.MjModel,
+    ctrl: OmniNSMController,
+    rel_angle_rad: float = 0.95,
+    dist_ab: float = 1.85,
+    demo_chain: bool = False,
+) -> None:
+    """Interactive macOS mjpython 3D viewer for Week 8 v5 Unified Omni-NSM (single K=12 MoE ONNX)."""
+    import mujoco.viewer as mj_viewer
+
+    data = mujoco.MjData(model)
+    ctrl.setup_hoi_scene(data, rel_angle_rad=rel_angle_rad, dist_ab=dist_ab, start_dist_a=1.25)
+
+    clip_names = [ctrl.player.names[cid] for cid in ctrl.player.base_indices]
+    clip_aliases = {
+        "wave": "kimodo_wave", "挥手": "kimodo_wave",
+        "squat": "kimodo_squat", "深蹲": "kimodo_squat",
+        "boxing": "kimodo_boxing", "拳击": "kimodo_boxing",
+        "taiji": "hybrik_taiji", "太极": "hybrik_taiji",
+        "dance": "hybrik_dance", "跳舞": "hybrik_dance",
+        "run": "ai4anim_run", "快跑": "ai4anim_run", "跑": "ai4anim_run",
+        "walk": "ai4anim_walk", "走": "ai4anim_walk",
+        "jog": "kimodo_jog", "慢跑": "kimodo_jog",
+    }
+
+    cmd_q: queue.Queue[str] = queue.Queue()
+    stop_ev = threading.Event()
+
+    def _stdin_loop() -> None:
+        print(
+            "\n=== Week 8 v5 Unified Omni-NSM (Single K=12 MoE ONNX) Interactive Viewer ===\n"
+            "  当前已自动启动真实物理 Pick-Carry-Place HOI（终端随时可输入指令无缝切换）:\n"
+            "    - 'hoi' / 'left' / 'right' : 重置并执行自主搬运（左前 +54.4° / 右前 -54.4°）\n"
+            "    - 'chain'                  : 连续跨领域串行（搬运+30N抗推 -> 站稳 -> 深蹲 -> 挥手 -> 拳击 -> 太极）\n"
+            "    - 'push' / '推'            : 立即施加 +30 N 侧向推搡测试抗扰\n"
+            "    - 'wave' / 'squat' / 'boxing' / 'taiji' / 'dance' / 'walk' / 'run' / 'idle' : 无缝切换通用动作技能\n"
+            "    - 'list'                   : 查看全部 13 个动作库 Clip 名称\n"
+            "    - 'quit'                   : 退出仿真\n",
+            flush=True,
+        )
+        while not stop_ev.is_set():
+            try:
+                line = sys.stdin.readline()
+                if not line:
+                    break
+                cmd_q.put(line.strip())
+            except Exception:
+                break
+
+    threading.Thread(target=_stdin_loop, daemon=True).start()
+
+    run_mode = "chain" if demo_chain else "hoi"  # "hoi", "chain", "manual"
+    chain_phase = "hoi_pcp"
+    chain_steps = 0
+    push_done = False
+    push_rem = 0
+    last_print_stage = -1
+
+    with mj_viewer.launch_passive(model, data) as v:
+        v.cam.type = mujoco.mjtCamera.mjCAMERA_TRACKING
+        v.cam.trackbodyid = ctrl.pelvis_bid
+        v.cam.distance = 2.95
+        v.cam.elevation = -20.0
+        v.cam.azimuth = 132.0
+
+        while v.is_running():
+            t0 = time.perf_counter()
+            while not cmd_q.empty():
+                raw = cmd_q.get_nowait()
+                if not raw:
+                    continue
+                low = raw.lower()
+                if low in ("quit", "exit"):
+                    stop_ev.set()
+                    return
+                if low == "list":
+                    print(f"  [Omni-NSM] 全部 {len(clip_names)} 个动作库 Clip: {clip_names}", flush=True)
+                    continue
+                if low in ("push", "推"):
+                    push_rem = 10
+                    print("  [Omni-NSM] 施加 +30 N 侧向推搡!", flush=True)
+                    continue
+                if low in ("hoi", "left", "左", "搬运"):
+                    run_mode = "hoi"
+                    last_print_stage = -1
+                    ctrl.setup_hoi_scene(data, rel_angle_rad=abs(rel_angle_rad), dist_ab=dist_ab, start_dist_a=1.25)
+                    print("  [Omni-NSM] 启动自主物理搬运 HOI -> 左前 B 桌", flush=True)
+                    continue
+                if low in ("right", "右"):
+                    run_mode = "hoi"
+                    last_print_stage = -1
+                    ctrl.setup_hoi_scene(data, rel_angle_rad=-abs(rel_angle_rad), dist_ab=dist_ab, start_dist_a=1.25)
+                    print("  [Omni-NSM] 启动自主物理搬运 HOI -> 右前 B 桌", flush=True)
+                    continue
+                if low in ("chain", "demo"):
+                    run_mode = "chain"
+                    chain_phase = "hoi_pcp"
+                    chain_steps = 0
+                    push_done = False
+                    last_print_stage = -1
+                    ctrl.setup_hoi_scene(data, rel_angle_rad=0.95, dist_ab=1.85, start_dist_a=1.25)
+                    print("  [Omni-NSM] 启动单 ONNX 跨领域串行演示 (HOI +30N -> 站稳 -> 深蹲 -> 挥手 -> 拳击 -> 太极)", flush=True)
+                    continue
+                if low in ("idle", "stand", "站立"):
+                    run_mode = "manual"
+                    ctrl.mode = 0
+                    ctrl.vel_cmd[:] = 0.0
+                    print("  [Omni-NSM] 切换至 Mode 0: Idle 稳态直立", flush=True)
+                    continue
+                # Match clip alias or exact/substring clip name
+                matched_clip = clip_aliases.get(low)
+                if matched_clip is None:
+                    for cn in clip_names:
+                        if low == cn.lower() or low in cn.lower():
+                            matched_clip = cn
+                            break
+                if matched_clip is not None:
+                    run_mode = "manual"
+                    ctrl.set_mimic_clip(matched_clip, smooth=True)
+                    print(f"  [Omni-NSM] 无缝切换 Mode 5 动作技能 -> {matched_clip}", flush=True)
+                else:
+                    print(f"  [Omni-NSM] 未识别指令 '{raw}'，输入 'list' 查看可用技能，或输入 'hoi' / 'chain' / 'push'。", flush=True)
+
+            if run_mode == "hoi":
+                info = ctrl.step_control(data, auto_hoi_fsm=True)
+                if info["stage"] != last_print_stage:
+                    last_print_stage = info["stage"]
+                    print(f"  [Omni-NSM HOI] Stage {info['stage']} | Mode {info['mode']}: {info['mode_name']}", flush=True)
+            elif run_mode == "chain":
+                if chain_phase == "hoi_pcp":
+                    info = ctrl.step_control(data, auto_hoi_fsm=True)
+                    if info["stage"] == 2 and (not push_done) and ctrl.stage_steps >= 100:
+                        push_done = True
+                        push_rem = 10
+                        print("  [Omni-NSM Chain] 搬运中自动施加 +30 N 侧向推搡!", flush=True)
+                    if info["succeeded"]:
+                        chain_steps += 1
+                        if chain_steps >= 110:
+                            chain_phase = "step_away"
+                            chain_steps = 0
+                            ctrl.mode = 1
+                            ctrl.vel_cmd[:] = [0.22, 0.0, 2.2]
+                            print("  [Omni-NSM Chain] HOI 完成，转向空旷区准备自由技能...", flush=True)
+                elif chain_phase == "step_away":
+                    open_xy = np.array([2.0, 2.35], dtype=np.float32)
+                    diff_o = open_xy - data.qpos[0:2].astype(np.float32)
+                    dist_o = float(np.linalg.norm(diff_o))
+                    yaw_now = quat_to_yaw_np(data.qpos[3:7])
+                    dhead_o = wrap_angle_np(math.atan2(float(diff_o[1]), float(diff_o[0])) - yaw_now)
+                    ctrl.mode = 1
+                    if abs(dhead_o) > 0.45:
+                        ctrl.vel_cmd[:] = [0.18, 0.0, 1.9 if dhead_o > 0 else -1.9]
+                    else:
+                        ctrl.vel_cmd[:] = [float(np.clip(0.35 * dist_o, 0.22, 0.42)), 0.0, float(np.clip(1.8 * dhead_o, -1.6, 1.6))]
+                    info = ctrl.step_control(data, auto_hoi_fsm=False)
+                    chain_steps += 1
+                    if dist_o < 0.28 or chain_steps >= 160:
+                        chain_phase = "post_squat"
+                        chain_steps = 0
+                        ctrl.set_mimic_clip("kimodo_squat", smooth=True)
+                        print("  [Omni-NSM Chain] Mode 5 -> kimodo_squat", flush=True)
+                elif chain_phase == "post_squat":
+                    info = ctrl.step_control(data, auto_hoi_fsm=False)
+                    chain_steps += 1
+                    if chain_steps >= 150:
+                        chain_phase = "post_wave"
+                        chain_steps = 0
+                        ctrl.set_mimic_clip("kimodo_wave", smooth=True)
+                        print("  [Omni-NSM Chain] Mode 5 -> kimodo_wave", flush=True)
+                elif chain_phase == "post_wave":
+                    info = ctrl.step_control(data, auto_hoi_fsm=False)
+                    chain_steps += 1
+                    if chain_steps >= 115:
+                        chain_phase = "post_boxing"
+                        chain_steps = 0
+                        ctrl.set_mimic_clip("kimodo_boxing", smooth=True)
+                        print("  [Omni-NSM Chain] Mode 5 -> kimodo_boxing", flush=True)
+                elif chain_phase == "post_boxing":
+                    info = ctrl.step_control(data, auto_hoi_fsm=False)
+                    chain_steps += 1
+                    if chain_steps >= 140:
+                        chain_phase = "post_taiji"
+                        chain_steps = 0
+                        ctrl.set_mimic_clip("hybrik_taiji", smooth=True)
+                        print("  [Omni-NSM Chain] Mode 5 -> hybrik_taiji", flush=True)
+                else:
+                    info = ctrl.step_control(data, auto_hoi_fsm=False)
+                    chain_steps += 1
+                    if chain_steps >= 150:
+                        run_mode = "manual"
+                        ctrl.mode = 0
+                        ctrl.vel_cmd[:] = 0.0
+                        print("  [Omni-NSM Chain] 跨领域串行演示完成！继续保持直立，随时输入新指令。", flush=True)
+            else:
+                info = ctrl.step_control(data, auto_hoi_fsm=False)
+
+            data.xfrc_applied[:] = 0.0
+            if push_rem > 0:
+                data.xfrc_applied[ctrl.pelvis_bid, 0:3] = [0.0, 30.0, 0.0]
+                push_rem -= 1
+
+            for _ in range(4):
+                mujoco.mj_step(model, data)
+            v.sync()
+
+            dt_rem = 0.02 - (time.perf_counter() - t0)
+            if dt_rem > 0:
+                time.sleep(dt_rem)
+    stop_ev.set()
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description="Week 8 v5 Unified Omni-NSM (K=12 MoE) Mac Verifier & Viewer")
     p.add_argument("--mjcf", type=str, default=str(REPO_ROOT / "assets_robots/g1_description/g1_23dof.xml"))
@@ -960,6 +1171,10 @@ def main() -> None:
     p.add_argument("--out_dir", type=str, default=str(REPO_ROOT / "assets"))
     p.add_argument("--benchmark", action="store_true")
     p.add_argument("--no_media", action="store_true")
+    p.add_argument("--viewer", action="store_true", help="Launch interactive macOS mjpython 3D viewer")
+    p.add_argument("--demo_chain", action="store_true", help="In --viewer mode, auto-run full HOI+Skills cross-domain chain")
+    p.add_argument("--angle_deg", type=float, default=54.4)
+    p.add_argument("--dist_ab", type=float, default=1.85)
     args = p.parse_args()
 
     mjcf_path = Path(args.mjcf)
@@ -970,6 +1185,16 @@ def main() -> None:
 
     model, _ = build_g1_hoi_mjcf_model(str(mjcf_path), visual_studio=True)
     ctrl = OmniNSMController(model, omni_onnx_path=args.onnx, gait_bank_path=args.gait_bank, motion_lib_path=args.motion_lib)
+
+    if args.viewer:
+        run_interactive_viewer(
+            model,
+            ctrl,
+            rel_angle_rad=math.radians(args.angle_deg),
+            dist_ab=args.dist_ab,
+            demo_chain=args.demo_chain,
+        )
+        return
 
     print("=== SUITE A: 13/13 Universal Motion Library + 8/8 Hard Switches ===", flush=True)
     res_a = run_suite_a_universal_skills(model, ctrl)

@@ -660,12 +660,15 @@ def _render_w9_showcase(model: mujoco.MjModel, ctrl: OmniNSMController, exe: Wee
     plt.close(fig)
 
 
-def run_interactive_viewer(model: mujoco.MjModel, ctrl: OmniNSMController) -> None:
+def run_interactive_viewer(model: mujoco.MjModel, ctrl: OmniNSMController, init_prompt: str | None = None) -> None:
     import mujoco.viewer as mj_viewer
 
     data = mujoco.MjData(model)
     exe = Week9NLBrainExecutor(model, ctrl)
     exe.setup_room(data)
+    if init_prompt:
+        plan = exe.set_instruction(init_prompt, data, interrupt=False)
+        print(f"  [W9 Brain] 初始指令已规划 {len(plan)} 步: {[n.label for n in plan]}", flush=True)
     cmd_q: queue.Queue[str] = queue.Queue()
     stop_ev = threading.Event()
 
@@ -718,7 +721,9 @@ def main() -> None:
     p.add_argument("--out_dir", type=str, default=str(REPO_ROOT / "assets"))
     p.add_argument("--benchmark", action="store_true")
     p.add_argument("--no_media", action="store_true")
-    p.add_argument("--viewer", action="store_true")
+    p.add_argument("--viewer", action="store_true", help="Launch interactive macOS mjpython 3D viewer + NL terminal")
+    p.add_argument("--interactive", action="store_true", help="Alias for --viewer (interactive NL terminal + 3D viewer)")
+    p.add_argument("--prompt", type=str, default=None, help="Optional initial natural-language command to run immediately in --viewer")
     args = p.parse_args()
 
     mjcf_path = Path(args.mjcf)
@@ -729,8 +734,8 @@ def main() -> None:
 
     model, _ = build_g1_w9_3zone_mjcf_model(str(mjcf_path), visual_studio=True)
     ctrl = OmniNSMController(model, omni_onnx_path=args.onnx)
-    if args.viewer:
-        run_interactive_viewer(model, ctrl)
+    if args.viewer or args.interactive:
+        run_interactive_viewer(model, ctrl, init_prompt=args.prompt)
     else:
         summary = run_week9_benchmark(model, ctrl, Path(args.out_dir), render_media=not args.no_media)
         print("\n=== WEEK 9 NL BRAIN BENCHMARK SUMMARY ===", flush=True)
