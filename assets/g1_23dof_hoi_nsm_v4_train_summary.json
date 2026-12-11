@@ -1,0 +1,73 @@
+{
+  "version": "week8_v4_nsm_siggraph19",
+  "num_experts": 8,
+  "obs_dim": 164,
+  "voxel_dim": 48,
+  "params": 855367,
+  "elapsed_min": 35.58,
+  "total_sim_steps": 19660800,
+  "best_phase1_dagger_loss": 0.00118,
+  "best_phase2_ppo_reward": 4.6127,
+  "final_metrics": {
+    "ep_len_mean": 274.6846,
+    "fall_rate": 0.0005,
+    "box_drop_rate": 0.0,
+    "carry_pitch_rms_deg": 6.5548,
+    "idle_pitch_rms_deg": 2.5287,
+    "carry_box_z_m": 0.9605,
+    "task_succ_rate": 0.0127
+  },
+  "mode_expert_specialization": {
+    "Idle": [
+      0.0536,
+      0.1067,
+      0.236,
+      0.1994,
+      0.2304,
+      0.0669,
+      0.0549,
+      0.0521
+    ],
+    "EmptyWalk": [
+      0.2066,
+      0.1664,
+      0.0005,
+      0.0024,
+      0.002,
+      0.2075,
+      0.1893,
+      0.2253
+    ],
+    "PickLift": [
+      0.0221,
+      0.1348,
+      0.0099,
+      0.0086,
+      0.7665,
+      0.0391,
+      0.0076,
+      0.0114
+    ],
+    "LoadedCarry": [
+      0.1959,
+      0.163,
+      0.0001,
+      0.0006,
+      0.0009,
+      0.1762,
+      0.2346,
+      0.2286
+    ],
+    "PlaceRelease": [
+      0.0464,
+      0.222,
+      0.0321,
+      0.4318,
+      0.1126,
+      0.0623,
+      0.0695,
+      0.0233
+    ]
+  },
+  "onnx_path": "checkpoints/g1_23dof_hoi_nsm_v4_mjwarp.onnx"
+}

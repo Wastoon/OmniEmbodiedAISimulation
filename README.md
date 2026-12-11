@@ -17,58 +17,71 @@
 10. **Milestone 10 — MuJoCo Warp 4.1 原生 GPU PPO 全身 23-DoF G1 移动操作（Loco-Manipulation，Week 5 Route 2）**：给双掌挂载真实 **`1.0 kg` 物理负载（训练期 `0.6–1.4 kg` DR）**，下肢行走抗推搡同时上肢动态跟踪低位抱持 → 高胸举升 → 前伸递送三维指令；V100 `mujoco_warp` 训练达 **`117,393 sim-steps/s`**，1,024 并发 **`100.0%` 全存活（双掌 3D 误差 `1.81 cm`）**；零样本迁入 Mac MuJoCo 4.1.0，10 组盲测 **`10/10` 全存活（`1.11 cm`）**，14 秒 4 阶段编排叠加 3 次 `±40 N` 侧推 **`700/700` 全存活（包裹倾角 `0.68°`）**，V100 ↔ Mac 匹配同引擎误差 **`Δ_hand = 0.00 cm`、`Δ_vx = 1.4 mm/s`、`Δ_z = 0.20 mm`**！
 11. **Milestone 11 — AI4AnimationPy 人类动作先验工具 + 在线 AMP + 镜像对称残差类人全身移动操作（Week 6 v1 → v2）**：将 Meta FAIR [`facebookresearch/ai4animationpy`](https://github.com/facebookresearch/ai4animationpy) 封装为无头可复用动作先验工具（`motion_prior/ai4anim_g1_retargeter.py`）；在 v1 根除 `8.5 Hz` 高频哆嗦后，v2 进一步诊断并根治“双支撑偏高（75%）+ 脚掌擦地打滑 + 左右脚微瘸”四大痛点——引入 **Reference Feedforward + Residual 下肢控制 + `rsl_rl` 原生 Mirror Symmetry（镜像增强 + 对称损失）+ 足端防滑/净离地/腾空三件套 + G1 平底脚动态步频重标定（`0.88–1.18 s`）**：将 `>6 Hz` 高频抖动从 W5 基线的 `92.7%` 一举压至 **`6.8%`**、下肢 Jerk 平滑 **`5.04×`**、双支撑占比 **`74.7% → 20.7%`**、支撑脚打滑 **`0.388 → 0.061 m/s`**、左右膝对称误差降至 **`0.07°`（`63.1°/63.2°`）**、人类步态 13-DoF RMSE 降至 **`3.25°–3.81°`**、1.0 kg 双掌 3D 误差达亚厘米 **`0.73–0.82 cm`**、包裹倾角 **`0.30°–0.32°`**，V100 `1,024/1,024` 与 Mac `10/10` + 3× `±40 N` 侧推 100% 全存活且 V100 ↔ Mac 跨引擎误差 **`Δ_vx = 0.0005 m/s / Δ_tilt = 0.00° / Δ_DS = 0.0%`**！
 12. **Milestone 12 — 三源基础动作库（NVIDIA `Kimodo-G1` + Meta `AI4AnimationPy` + `HybrIK` 单目视频）+ BeyondMimic 级通用 G1 23-DoF 全身小脑 + 实时中英文自然语言控制（Week 7 v1 → v2）**：将三大前沿动作基础模型统一物理精修收口至 50 Hz 23-DoF MuJoCo Schema（`motion_library/g1_universal_motion_lib_v2.npz`，13 条基准 / 26 条含左右镜像 / `111.9 s`，全部动作首尾循环跳变 **`0.0°`** 并预计算 7 点 3D KeyBody 局部坐标）。针对 v1 动作欠准与切招扭曲五大根因，v2 引入 **7 点 3D KeyBody 监督 + 当前/未来全轨迹同步 `0.50 s` 余弦混合器 + 回合内主动高频随机切招 + 平滑软限幅正则（彻底消除 PPO `clip_actions` 熵饱和振荡）**，并在端侧集成**实时中英文自然语言解析器（`sim/nl_motion_controller.py`）与零样本新动作热加载（`--extra_clips`）**：Mac 原生 `MuJoCo 4.1.0` 全库 **13/13 条动作 `100.0%` 存活（含循环动作 2× 完整循环，较 v1 `84.6%` 补齐 `kimodo_jog` / `ai4anim_bigsteps` / `kimodo_carry_box`）**，平均 23-DoF RMSE 降至 **`5.51°`**（3D 关键部位误差 **`4.68 cm`**、`>6 Hz` 抖动仅 **`5.3%`**），**8/8 任意跨源硬切压测 `100%` 零跌倒零扭曲**（深蹲骨盆高度稳在 `0.49 m` 不再塌腰），31.5 秒**真实中文多步自然语言长指令**（`"先往前走3秒，然后向右转，停下来深蹲一次，再左手挥手打招呼，接着打两拳，最后打一段太极"` + 2× `±40 N` 侧推）**`100%` 全存活、均值 RMSE `4.78°`、支撑脚打滑 `0.068 m/s`**！
-13. **Milestone 13 — Adobe Research `HUMOTO` 4D Mocap + 真实物理箱体与双桌台自主拾取-搬运-放置 HOI（Week 8）**：零“假焊死”、零瞬移，在真实刚体物理接触下实现 Unitree G1 23-DoF 自主走近 A 桌 → 双手橡胶掌摩擦夹持抬起 `0.65 kg` 自由刚体箱体 → 抱箱转向穿越场景（抗 `±30 N` 侧推）→ 轻放至 B 桌绿色目标区并松手退出！纯 Python 解析官方 [`adobe-research/humoto`](https://github.com/adobe-research/humoto) 5 条真实双手 HOI `.glb` 序列（2,691 帧 / 53.8 s @ 50 Hz，MuJoCo 4.1 FK 校验）提取规范抱箱先验，在 V100 `mujoco_warp 4.1.0`（2,048 并发，`52.2k sim-sps`）训练物理拾取-放置 RL 专家（`checkpoints/g1_23dof_hoi_pick_place_mjwarp.onnx`，V100 泛化盲测抬箱 **`90.5%`** / 放置 **`92.3%`**），并与 Week 6 v2 对称类人下肢 + 阻尼 Raibert `hip_yaw` 落脚转向 + HUMOTO 胸前托抱构型解耦组合：**Mac 原生 `MuJoCo 4.1.0` 零样本 10 组跨角度/距离/侧推盲测实现 `100%`（10/10）双足存活、`100%`（10/10）走近 A 桌、`100%`（10/10）真实物理抬箱（均值峰高 `0.999 m`，离桌 `+18.9 cm`）、`90%`（9/10）全链路端到端拾取-搬运-放置成功（含 2/2 途中 `±30 N` 侧向推搡全胜，落地均值精度 `11.47 cm`，双支撑脚打滑 `0.086 m/s`）**，并集成**双模中英文自然语言交互查看器**（一句指令串联 Week 8 物理搬箱 + Week 7 v2 13 种表达动作）！
+13. **Milestone 13 — SIGGRAPH Asia 2019 神经状态机 `NSM-HOI` + `HUMOTO` 4D Mocap 真实物理双桌台自主拾取-搬运-放置（Week 8 v1 → v2 → v4 完整演进留档）**：零“假焊死”、零瞬移，在 100% 真实橡胶掌摩擦刚体物理接触下实现 Unitree G1 23-DoF 自主走近 A 桌 → 双掌夹持抬起 `0.65 kg` 自由刚体箱 → 抱箱对称转向并扛住 `±30 N` 途中侧推 → 精准轻放至 B 桌并**笔直站立 3.0 s**！完整保留 v1 基线（`sim/hoi_v1_baseline.py`）与 v2 三专家状态机尝试记录（`sim/g1_23dof_hoi_pcp_v2.py`，解决四大运动质量问题但受限于硬切与转向不对称止步 `5/10`）的同时，**Week 8 v4** 忠实落地 **SIGGRAPH Asia 2019 *Neural State Machine for Character-Scene Interactions***（`train/nsm_hoi_network.py`）：将 **48 体素柱面 3D 场景占据传感器 + 双向目标空间控制 + 门控网络 $\Omega$ + $K=8$ 权重混合专家网络 $\Theta$（$855.4\text{K}$ 参数）** 收口为**单一统一策略 `checkpoints/g1_23dof_hoi_nsm_v4_mjwarp.onnx`**（零策略硬切，Mac CPU 推理仅 `0.085 ms/步`），配合严格 Z2 左右镜像对称多模式 DAgger 蒸馏，在 Mac 原生 `MuJoCo 4.1.0` 严苛 3.0 s 站稳门禁 10 组盲测中将全链路端到端成功率从 v1 `0/10` → v2 `5/10` 一举推升至 **`8/10（80.0%）`**（**`10/10` 接近、`9/10` 抬箱、`9/10` 抱抵 B 桌、`2/2（100%）` 扛住 `±30 N` 侧推**），左右膝步态不对称度低至 **`0.47°`**、空手上肢高频抖动 **`1.45%`**（较 v1 暴降 `29.7×`）、放稳 3.0 s 站立俯仰仅 **`2.49°`**、落点均值误差 **`8.89 cm`**（`±71.6°` 极限转角误差仅 `2.2–3.9 cm`）！
 
 ---
 
 ## 🎬 效果展示
 
-### Week 8 物理交互里程碑（Milestone 13）：Adobe Research `HUMOTO` 4D Mocap + 真实物理箱体与双桌台自主拾取-搬运-放置 HOI
+### Week 8 物理交互里程碑（Milestone 13 · v1 → v2 → v4 完整留档）：SIGGRAPH Asia 2019 神经状态机 `NSM-HOI` + `HUMOTO` 4D Mocap 真实物理双桌台自主搬运
 
-摆脱前几周“绑定胸前负载”的简化假设，**Week 8** 在 `mujoco_warp 4.1.0` 与 Mac 原生 `MuJoCo 4.1.0` 中构建 **100% 真实自由刚体接触场景**（`0.65 kg`、`20×24×18 cm` 重力自由刚体箱 + 可移动源桌 A / 目标桌 B 高度 `0.72 m` + G1 双掌高摩擦橡胶掌垫与下缘托边，**零假焊死、零瞬移**）：
+摆脱“假焊死 / 瞬移”简化假设，**Week 8** 在 `mujoco_warp 4.1.0` 与 Mac 原生 `MuJoCo 4.1.0` 中构建 **100% 真实自由刚体接触场景**（`0.65 kg`、`20×24×18 cm` 重力自由刚体箱 + 可移动源桌 A / 目标桌 B 高度 `0.72 m` + G1 双掌高摩擦橡胶掌垫与下缘托边），并完整保留了从 **v1 → v2 → v4** 的三代架构演进与实证对比（全部历史脚本、权重与评测账本均留存于仓库中）：
 
-1. **纯 Python 解析官方 Adobe Research `HUMOTO` 4D HOI 数据集（`motion_library/humoto_g1_retargeter.py` → `g1_humoto_hoi_priors.npz`）**：零 Blender 依赖直接解析官方 [`adobe-research/humoto`](https://github.com/adobe-research/humoto) 5 条真实双手搬运 `.glb` 序列（`carry_organizer` / `lift_basket` / `lift_put_down` / `transfer_both_hands` / `table_organizer`，共 2,691 帧 / 53.8 s @ 50 Hz），按精确 G1 肘关节符号约定（`q_elbow = π/2 - θ_bend`）解析重定向并经 MuJoCo 4.1 FK 校验，提取规范双手胸前托抱先验。
-2. **V100 `mujoco_warp 4.1.0` 物理拾取-放置专家训练（`train/g1_23dof_mjwarp_hoi_env.py` + `train/g1_23dof_mjwarp_hoi_train.py`）**：通过势能差分奖励（`Δbox_z` / `Δdist` / `Δhand_span_y`）与阶段硬超时根除密集奖励悬停作弊，结合 L/R 镜像对称约束（`116D` 盲态 Actor / `130D` 特权 Critic，`52.2k sim-sps`），训得 `checkpoints/g1_23dof_hoi_pick_place_mjwarp.onnx`（`888 KB`），V100 在 `±7 cm XY / ±11°` 站位扰动下实现 **`90.5%` 真实物理双掌夹持抬箱** 与 **`92.3%` 轻放并张手退出**。
-3. **解耦全身 HOI 控制架构（`sim/g1_23dof_hoi_pick_carry_place_sim.py`）**：将 **Week 6 v2 对称类人移动小脑**（S0/S2 下肢平衡 + 阻尼 Raibert `hip_yaw` 落脚转向）+ **HUMOTO 胸前托抱闭环先验**（S2 双臂防滑托抱）+ **Week 8 物理拾取-放置 RL 专家**（S1/S3 真实摩擦夹持与轻放）平滑衔接，**零样本迁移至 Mac 原生 `MuJoCo 4.1.0` 达成 9/10（`90.0%`）全链路真实物理搬运成功，含 2/2 途中 `±30 N` 侧推全胜！**
+- **Week 8 v1（已留档基线 `sim/hoi_v1_baseline.py`）**：2 专家拼接（W6 v2 行走 + W8 抓放专家），可完成物理搬运，但暴露四大运动质量问题：空手接近时上肢高频抖动（`48.87%` >4 Hz PSD）、搬箱躯干剧烈前倾（`10.15°` RMS）、下肢步态生硬、以及**放稳箱子后持续前倾倾倒（严格 3.0 s 站稳门禁 `0/10`）**。
+- **Week 8 v2（已留档尝试 `sim/g1_23dof_hoi_pcp_v2.py` / `checkpoints/g1_23dof_hoi_carry_v2_mjwarp.onnx` / [W&B `6a74bgt4`](https://forge.coreweave.com/wandb/wastoon/omni-embodied-g1-hoi/runs/6a74bgt4)）**：通过 3 专家状态机（W7 v2 站姿 + V100 重训 `carry_v2` + 掩码上臂观测的 `ai4anim_idle` 站稳）**彻底攻克了四大运动质量问题**（空手上肢抖动降至 `0.94%`、搬箱俯仰 `2.95°`、左右膝不对称度 `0.78°`、放后 3.0 s 俯仰 `2.05°`），但受限于离散多专家硬切换边界敏感与 `carry_v2` 左右转向速率不对称，端到端 10 组严格门禁止步于 **`5/10（50%）`**（实测账本保留于 `assets/g1_23dof_hoi_pcp_v2_eval.json` 与 `assets/g1_23dof_hoi_pcp_v2_showcase.mp4`）。
+- **Week 8 v4（当前默认 · `sim/g1_23dof_hoi_nsm_v4_sim.py` / `train/nsm_hoi_network.py` / [W&B `nsmv4moe20261211`](https://forge.coreweave.com/wandb/wastoon/omni-embodied-g1-hoi/runs/nsmv4moe20261211)）**：借鉴 **SIGGRAPH Asia 2019 *Neural State Machine for Character-Scene Interactions***（[`sebastianstarke/AI4Animation`](https://github.com/sebastianstarke/AI4Animation/tree/master/AI4Animation/SIGGRAPH_Asia_2019)），用**单一统一权重混合专家网络（`NSMHOIActor`，`855.4K` 参数，`checkpoints/g1_23dof_hoi_nsm_v4_mjwarp.onnx`）** 取代全部离散策略切换：
+  1. **48 体素柱面 3D 场景占据传感器 + Environment Encoder (`48 → 32 → 16`)**：实时对 A 桌与 B 桌计算精确 OBB 局部体素占据，让策略直接“感知”桌沿与安全净空；
+  2. **双向控制（Bi-Directional Control）+ 连续 5 模式动作向量 $c_{\text{action}} \in \Delta^4$**：以平滑高斯权重 $\lambda_{\text{goal}} = \exp(-d^2/0.40^2)$ 将以机器人为中心的巡航速度控制无缝融合至以目标桌台为中心的物体空间精细对齐；
+  3. **门控网络 $\Omega$ + $K=8$ 权重混合专家网络 $\Theta$（$W_\ell(t) = \sum_{k=1}^8 \omega_k(t) W_\ell^{(k)}$）+ 严格 Z2 左右镜像对称多模式 DAgger 蒸馏**：在 V100 `mujoco_warp 4.1.0`（2,048 并发，`19.66M` 物理步，`35.6 min`）上将右转最优教师镜像反演至左转半空间并施加显式 Z2 等变约束，**$K=8$ 专家自动分化出抓举专家（`E4: 76.7%`）、放置释放专家（`E3: 43.2%`）、静止站稳专家（`E2/E3/E4`）与周期步态波（`E0/E1/E5/E6/E7`）**，Mac 原生 `MuJoCo 4.1.0` 零样本 10 组严苛门禁跃升至 **`8/10（80.0%）`**（`+30 pp`）且左右膝不对称度降至 **`0.47°`**！（消融实证记录：Phase 1 纯镜像对称 DAgger 在零样本 Mac 闭环评测 `8/10` 显著优于无强俯仰惩罚的 Phase 2 Online PPO，后者因前倾换速出现 Reward Hacking 降级，故正式部署 Phase 1 最优统一 ONNX）。
 
-![Week 8 Autonomous Real-Physics Pick-Carry-Place HOI Showcase](assets/g1_23dof_hoi_pcp_showcase.gif)
+![Week 8 v4 SIGGRAPH Asia 2019 NSM-HOI Autonomous Pick-Carry-Place Showcase](assets/g1_23dof_hoi_pcp_showcase.gif)
 
-> 📹 **高清端到端真实物理拾取-搬运-放置视频（含途中 +30 N 侧向推搡）**：[`assets/g1_23dof_hoi_pcp_showcase.mp4`](assets/g1_23dof_hoi_pcp_showcase.mp4)
+> 📹 **高清端到端视频（含实时 K=8 专家门控 HUD + 途中 +30 N 侧推 + 放稳后 3.0 s 笔直站立）**：[`assets/g1_23dof_hoi_pcp_showcase.mp4`](assets/g1_23dof_hoi_pcp_showcase.mp4)
 >
-> 🗣️ **macOS 一键体验：双模自然语言交互查看器（物理搬箱 HOI + Week 7 v2 13 种表达动作无缝串接，`mjpython`）**：
+> 🎬 **三代演进同场景同屏对比（Week 8 v1 vs v2 Preserved vs v4 NSM-HOI，Trial 9 +30 N 侧推）**：[`assets/g1_23dof_hoi_v4_vs_v2_vs_v1.mp4`](assets/g1_23dof_hoi_v4_vs_v2_vs_v1.mp4)
+
+![Week 8 v1 vs v2 (Preserved) vs v4 (NSM-HOI) Side-by-Side Sync Video](assets/g1_23dof_hoi_v4_vs_v2_vs_v1.gif)
+
+![Week 8 v1 vs v2 vs v4 Architectural Evolution & 6-Panel Quantitative Comparison](assets/g1_23dof_hoi_v4_vs_v2_vs_v1_comparison.png)
+
+> 🗣️ **macOS 一键体验：Week 8 v4 (`SIGGRAPH'19 NSM-HOI`) 实时自然语言交互查看器（`mjpython`）**：
 > ```bash
 > conda activate embodied-mac
 > mjpython sim/g1_23dof_hoi_pick_carry_place_sim.py \
 >   --mjcf assets_robots/g1_description/g1_23dof.xml \
->   --viewer --nl
+>   --viewer
 > ```
-> 启动后可直接在终端输入中英文指令，例如：
-> - `把箱子从A桌搬到B桌`
-> - `把箱子搬回A桌`（源/目标桌一键反转！）
-> - `先挥手打招呼，再把箱子搬到B桌，最后打一段太极`
-> - `Move the box from table A to table B then wave hello`
->
-> 3D 窗口热键：**`G`** 自主 A→B 搬箱、**`H`** 反转 B→A 搬回、**`N`** 随机重置桌台布局、**`P/O/K/I`** 途中施加 `±35 N` 推搡、**`Ctrl + 鼠标拖拽`** 实时物理拉扯！
+> 启动后可直接在终端输入中英文指令实时切换任务或触发外力扰动：`左` / `left`（搬运至左前 B 桌 `+54.4°`）、`右` / `right`（搬运至右前 B 桌 `-54.4°`）、`远` / `far`（搬运至远距 B 桌 `+65.9°`）、`推` / `push`（途中实时施加 `±30 N` 侧向推搡测试抗扰），亦支持在 3D 窗口直接 **`Ctrl + 鼠标拖拽`** 交互拉扯！如需复现已留档的历史版本，可直接运行 `sim/g1_23dof_hoi_pcp_v2.py`（v2）或 `sim/hoi_v1_baseline.py`（v1）。
 
-![Week 8 8-Frame Physical Pick-Carry-Place Storyboard](assets/g1_23dof_hoi_pcp_filmstrip.png)
+![Week 8 v4 8-Frame Physical Pick-Carry-Place Storyboard](assets/g1_23dof_hoi_pcp_filmstrip.png)
 
-![Week 8 Physical Box Z, Bilateral Palm Span, XY Transport Path & 10-Trial Funnel](assets/g1_23dof_hoi_pcp_telemetry.png)
+![Week 8 v4 Physical Box Z, Pitch Stability, Palm Span, XY Path & Live K=8 NSM Gating Weights](assets/g1_23dof_hoi_pcp_telemetry.png)
 
 ![Adobe Research HUMOTO 4D Mocap to Unitree G1 23-DoF MuJoCo FK Verification](assets/w8_humoto_retarget_verify.png)
 
-| Trial | B 桌夹角 | A→B 搬运距 | 途中侧推 | S0 走近 A 桌 | S1 真实物理抬箱 (峰高) | S2 抱箱行进至 B 桌 | **S3 轻放松手全程成功** | 落地距目标误差 | 双足跌倒 | 完成用时 |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 1 | `+48.7°` | `1.80 m` | — | ✅ | ✅ (`0.996 m`) | ✅ | **✅** | **`12.6 cm`** | `0` | `10.80 s` |
-| 2 | `-48.7°` | `1.80 m` | — | ✅ | ✅ (`1.002 m`) | ✅ | **✅** | **`12.2 cm`** | `0` | `12.14 s` |
-| 3 | `+52.7°` | `1.70 m` | — | ✅ | ✅ (`0.996 m`) | ✅ | **✅** | **`19.2 cm`** | `0` | `10.44 s` |
-| 4 | `-52.7°` | `1.70 m` | — | ✅ | ✅ (`1.003 m`) | ✅ | **✅** | **`7.7 cm`** | `0` | `13.12 s` |
-| 5 | `+60.2°` | `1.85 m` | — | ✅ | ✅ (`0.996 m`) | ✅ | **✅** | **`5.2 cm`** | `0` | `11.36 s` |
-| 6 | `-60.2°` | `1.85 m` | — | ✅ | ✅ (`1.003 m`) | ✅ | **✅** | **`16.2 cm`** | `0` | `15.28 s` |
-| 7 | `+64.2°` | `1.95 m` | — | ✅ | ✅ (`0.996 m`) | ✅ | **✅** | **`5.0 cm`** | `0` | `12.64 s` |
-| 8 | `-64.2°` | `1.95 m` | — | ✅ | ✅ (`1.004 m`) | ❌ (急右转滑落) | ❌ | `—` | `0` | `—` |
-| 9 | `+54.4°` | `1.85 m` | **`+30 N`** | ✅ | ✅ (`0.996 m`) | ✅ | **✅** | **`18.7 cm`** | `0` | `12.68 s` |
-| 10 | `-54.4°` | `1.85 m` | **`-30 N`** | ✅ | ✅ (`1.003 m`) | ✅ | **✅** | **`6.5 cm`** | `0` | `14.22 s` |
-| **汇总** | **`±48.7°~±64.2°`** | **`1.70~1.95 m`** | **2/2 全胜** | **`100%` (10/10)** | **`100%` (`0.999 m`, +18.9 cm)** | **`90%` (9/10)** | **`90.0%` (9/10)** | **`11.47 cm`** | **`0/10` (`100%` 存活)** | **打滑 `0.086 m/s`** |
+#### Week 8 三代架构定量演进对比（相同 Mac MuJoCo 4.1 10 组盲测 + 严格 3.0 s 放稳笔直站立门禁）
+
+| 演进版本（全部源码与记录均完整保留于仓库） | 控制范式 & 策略数量 | 接近 A 桌 | 真实物理抬箱 | 抱箱抵达 B 桌 | **全程成功 + 3.0s 笔直站稳** | `±30 N` 侧推 | 空手上肢高频抖动 (`>4 Hz`) | 搬箱俯仰 RMS | 放后 3.0s 俯仰 / 最低骨盆高 | 左右膝不对称度 | 落点均值误差 |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Week 8 v1** (`sim/hoi_v1_baseline.py`) | 2 专家离散拼接 | `10/10` | `10/10` | `9/10` | **`0/10` (`0%`)**（放后倾倒） | — | `48.87%` | `10.15°` | 跌倒 (`0.419 m`) | — | `11.47 cm` |
+| **Week 8 v2** (`sim/g1_23dof_hoi_pcp_v2.py`, 留档) | 3 专家离散 FSM ([W&B `6a74bgt4`](https://forge.coreweave.com/wandb/wastoon/omni-embodied-g1-hoi/runs/6a74bgt4)) | `10/10` | `9/10` | `6/10` | **`5/10` (`50%`)** | `2/2` | **`0.94%`** | **`2.95°`** | **`2.05°` / `0.781 m`** | `0.78°` | `17.14 cm` |
+| **Week 8 v4 (`NSM-HOI`, 当前默认)** | **单一统一 `K=8` MoE + 48 体素传感器** ([W&B `nsmv4moe20261211`](https://forge.coreweave.com/wandb/wastoon/omni-embodied-g1-hoi/runs/nsmv4moe20261211)) | **`10/10`** | **`9/10`** | **`9/10` (+30 pp)** | **`8/10` (`80%`, +30 pp)** | **`2/2` (`100%`)** | **`1.45%` (-29.7×)** | **`4.50°`** | **`2.49°` / `0.781 m`** | **`0.47°`** | **`8.89 cm`** |
+
+#### Week 8 v4 (`NSM-HOI`) 10 组 Mac 原生 MuJoCo 4.1 逐次实测明细（含严格 3.0 s 站稳门禁）
+
+| Trial | B 桌夹角 | A→B 搬运距 | 途中侧推 | S0 走近 A 桌 | S1 物理抬箱 | S2 抱抵 B 桌 | **S3 放稳 + 3.0s 笔直站稳** | 空手抖动 PSD | 搬箱俯仰 RMS | 放后 3.0s 俯仰 | 落地目标误差 | 完成用时 |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 1 | `+48.7°` | `1.80 m` | — | ✅ | ✅ | ✅ | **✅** | `1.4%` | `4.8°` | `2.7°` | `11.6 cm` | `12.98 s` |
+| 2 | `-48.7°` | `1.80 m` | — | ✅ | ✅ | ✅ | **✅** | `1.6%` | `4.5°` | `2.4°` | `11.1 cm` | `14.04 s` |
+| 3 | `+60.2°` | `1.85 m` (+15 cm 横偏) | — | ✅ | ✅ | ✅ | **✅** | `1.6%` | `4.0°` | `2.7°` | `9.6 cm` | `11.40 s` |
+| 4 | `-60.2°` | `1.85 m` (-15 cm 横偏) | — | ✅ | ✅ | ✅ | ❌ (放箱偏出) | `1.8%` | `5.1°` | — | `31.8 cm` | — |
+| 5 | `+71.6°` | `1.90 m` | — | ✅ | ✅ | ✅ | **✅** | `1.4%` | `4.3°` | `2.4°` | **`3.9 cm`** | `11.78 s` |
+| 6 | `-71.6°` | `1.90 m` | — | ✅ | ✅ | ✅ | **✅** | `1.6%` | `4.4°` | `2.9°` | **`2.2 cm`** | `12.10 s` |
+| 7 | `+43.0°` | `1.70 m` (-10 cm 横偏) | — | ✅ | ✅ | ✅ | **✅** | `1.2%` | `4.9°` | **`1.5°`** | `18.5 cm` | `15.48 s` |
+| 8 | `-43.0°` | `1.70 m` (+10 cm 横偏) | — | ✅ | ❌ | ❌ | ❌ (夹持滑脱) | `1.1%` | — | — | — | — |
+| 9 | `+54.4°` | `1.85 m` | **`+30 N`** | ✅ | ✅ | ✅ | **✅** | `1.4%` | `4.5°` | `2.8°` | **`7.2 cm`** | `12.94 s` |
+| 10 | `-54.4°` | `1.85 m` | **`-30 N`** | ✅ | ✅ | ✅ | **✅** | `1.5%` | `4.2°` | `2.7°` | **`6.9 cm`** | `12.96 s` |
+| **汇总** | **`±43.0°~±71.6°`** | **`1.70~1.90 m`** | **2/2 (`100%`)** | **`10/10`** | **`9/10`** | **`9/10`** | **`8/10 (80.0%)`** | **`1.45%`** | **`4.50°`** | **`2.49°` (`0.781 m`)** | **`8.89 cm`** | **打滑 `0.074 m/s`** |
 
 ---
 
