@@ -57,7 +57,9 @@ from g1_23dof_mjwarp_hoi_env import (  # noqa: E402
     TABLE_HALF_X,
     TABLE_HALF_Y,
 )
+from fisheye_camera import EquidistantFisheyeCamera, FisheyeFrame  # noqa: E402
 from g1_23dof_omni_nsm_v5_sim import OmniNSMController  # noqa: E402
+from llm_task_planner import LLMTaskGraphPlanner, SkillNode, TaskGraph  # noqa: E402
 from w10_egocentric_vision_env import (  # noqa: E402
     HEAD_CAM_FOVY,
     HEAD_CAM_H,
@@ -70,6 +72,7 @@ from w10_vlm_grounding import (  # noqa: E402
     MultiFramePoseFilter,
     OpenVocabRGBDGrounder,
     Qwen25VL3DGrounder,
+    SigLIPFisheye3DGrounder,
 )
 
 
@@ -85,13 +88,20 @@ class ZeroOracleVisualHOIAgent:
         ctrl: OmniNSMController,
         grounder: OpenVocabRGBDGrounder | Qwen25VL3DGrounder,
         vision_every_n: int = 5,  # 10 Hz RGB-D perception (every 5 steps @ 50 Hz)
+        camera_mode: str = "fisheye160",  # fisheye160 (160-deg wide FOV!) | pinhole (68-deg legacy)
+        use_siglip: bool = False,
     ) -> None:
         self.model = model
         self.ctrl = ctrl
         self.grounder = grounder
         self.vision_every_n = vision_every_n
+        self.camera_mode = camera_mode
         self.head_cam_id = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_CAMERA, HEAD_CAM_NAME)
         self.head_renderer = mujoco.Renderer(model, height=HEAD_CAM_H, width=HEAD_CAM_W)
+        self.fisheye_cam = EquidistantFisheyeCamera(model, out_size=320, sub_size=144, fov_deg=160.0) if camera_mode == "fisheye160" else None
+        self.fisheye_grounder = SigLIPFisheye3DGrounder(use_siglip=use_siglip) if camera_mode == "fisheye160" else None
+        self.last_fisheye: FisheyeFrame | None = None
+        self.last_safety: dict[str, Any] = {}
 
         self.table_c_mocap = int(model.body_mocapid[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "table_c")])
         self.table_d_mocap = int(model.body_mocapid[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "table_d")])
@@ -133,6 +143,8 @@ class ZeroOracleVisualHOIAgent:
 
     def close(self) -> None:
         self.head_renderer.close()
+        if self.fisheye_cam is not None:
+            self.fisheye_cam.close()
 
     def setup_randomized_room(
         self,
@@ -273,18 +285,40 @@ class ZeroOracleVisualHOIAgent:
         return info
 
     def _run_active_head_scan(self, data: mujoco.MjData) -> None:
-        """Active Head-Pan RGB-D Room Scan (ZERO oracle!):
-        Sweeps G1's head camera gimbal across [-55 deg, +55 deg] to visually discover & 3D-ground
-        both the referred box (ignoring the yellow distractor) and the referred colored platform!"""
-        # 1. Scan for target box starting straight ahead (pan=0); only sweep ±30 deg if box is outside center FOV!
+        """Zero-Oracle Room Scan:
+        - In `fisheye160` mode: ONE single 160-deg equidistant fisheye capture simultaneously observes
+          G1's hands, floor obstacles, target box, distractor box, AND left/right platforms!
+        - In `pinhole` mode: sweeps active head-pan gimbal across [-55 deg, +55 deg]."""
         best_box: GroundedObject3D | None = None
-        for p_ang in [0.0, 0.35, -0.35, 0.70, -0.70]:
-            self._set_head_pan(p_ang)
-            rgb, depth = self._capture_head_rgbd(data, sync_kin=True)
-            det = self.grounder.ground(rgb, depth, self.box_prompt, data.cam_xpos[self.head_cam_id].copy(), data.cam_xmat[self.head_cam_id].copy(), HEAD_CAM_FOVY)
-            if det.found:
-                best_box = det
-                break
+        best_plt: GroundedObject3D | None = None
+        pelvis_pos = data.qpos[0:3].astype(np.float32)
+
+        if self.fisheye_cam is not None and self.fisheye_grounder is not None:
+            mujoco.mj_kinematics(self.model, data)
+            mujoco.mj_camlight(self.model, data)
+            fe = self.fisheye_cam.capture(data)
+            self.last_fisheye = fe
+            self.last_rgb = fe.rgb
+            self.last_depth = fe.dist_m
+            lp_w, rp_w = self.ctrl._palm_world(data)
+            yaw_now = quat_to_yaw_np(data.qpos[3:7])
+            self.last_safety = self.fisheye_cam.analyze_front_obstacles_and_hands(fe, pelvis_pos, yaw_now, lp_w, rp_w)
+            det_b = self.fisheye_grounder.ground_fisheye(self.fisheye_cam, fe, self.box_prompt, pelvis_pos=pelvis_pos, allow_siglip=True)
+            det_p = self.fisheye_grounder.ground_fisheye(self.fisheye_cam, fe, self.dst_prompt, pelvis_pos=pelvis_pos, allow_siglip=True)
+            if det_b.found:
+                best_box = det_b
+            if det_p.found:
+                best_plt = det_p
+
+        # Fallback to pinhole gimbal scan only if pinhole mode or an object was occluded in single fisheye shot
+        if best_box is None:
+            for p_ang in [0.0, 0.35, -0.35, 0.70, -0.70]:
+                self._set_head_pan(p_ang)
+                rgb, depth = self._capture_head_rgbd(data, sync_kin=True)
+                det = self.grounder.ground(rgb, depth, self.box_prompt, data.cam_xpos[self.head_cam_id].copy(), data.cam_xmat[self.head_cam_id].copy(), HEAD_CAM_FOVY)
+                if det.found:
+                    best_box = det
+                    break
         if best_box is not None:
             self.last_det = best_box
             for _ in range(3):
@@ -293,19 +327,16 @@ class ZeroOracleVisualHOIAgent:
                 self.est_box_pos = pos_f.copy()
                 self.prev_box_est = pos_f.copy()
                 self.est_ta_yaw = 0.0
-                # Offset +0.16 m behind visually localized box center (+2 cm over nominal 0.14 m inset
-                # to ensure firm bilateral palm seating during zero-oracle Pick-Lift!).
                 self.est_ta_pos = np.array([pos_f[0] + 0.16, pos_f[1], 0.0], dtype=np.float32)
 
-        # 2. Sweep head gimbal across wide left/right angles [±54 deg, ±37 deg] to lock the referred platform!
-        best_plt: GroundedObject3D | None = None
-        for p_ang in [0.95, -0.95, 0.65, -0.65]:
-            self._set_head_pan(p_ang)
-            rgb, depth = self._capture_head_rgbd(data, sync_kin=True)
-            det = self.grounder.ground(rgb, depth, self.dst_prompt, data.cam_xpos[self.head_cam_id].copy(), data.cam_xmat[self.head_cam_id].copy(), HEAD_CAM_FOVY)
-            if det.found:
-                best_plt = det
-                break
+        if best_plt is None:
+            for p_ang in [0.95, -0.95, 0.65, -0.65]:
+                self._set_head_pan(p_ang)
+                rgb, depth = self._capture_head_rgbd(data, sync_kin=True)
+                det = self.grounder.ground(rgb, depth, self.dst_prompt, data.cam_xpos[self.head_cam_id].copy(), data.cam_xmat[self.head_cam_id].copy(), HEAD_CAM_FOVY)
+                if det.found:
+                    best_plt = det
+                    break
         if best_plt is not None:
             for _ in range(2):
                 _, pos_f, _ = self.dst_filter.update(best_plt)
@@ -340,26 +371,38 @@ class ZeroOracleVisualHOIAgent:
         if step_i == 0:
             self._run_active_head_scan(data)
 
-        # Render live egocentric head RGB-D at 10 Hz for visual tracking HUD & grounding overlay
-        # (without calling mj_kinematics mid-step or jittering locked table coordinates!).
+        # Render live egocentric RGB-D at 10 Hz (160-deg Fisheye with hands/obstacle monitor OR pinhole)
         if step_i % self.vision_every_n == 0:
-            if self.ctrl.stage in (0, 1):
-                des_pan = wrap_angle_np(math.atan2(float(self.est_box_pos[1] - pelvis_pos[1]), float(self.est_box_pos[0] - pelvis_pos[0])) - yaw)
-                self._set_head_pan(float(np.clip(des_pan, -1.05, 1.05)))
-            elif self.ctrl.stage in (2, 3):
-                des_pan = wrap_angle_np(math.atan2(float(self.est_tb_pos[1] - pelvis_pos[1]), float(self.est_tb_pos[0] - pelvis_pos[0])) - yaw)
-                self._set_head_pan(float(np.clip(des_pan, -1.05, 1.05)))
+            if self.fisheye_cam is not None and self.fisheye_grounder is not None:
+                fe = self.fisheye_cam.capture(data)
+                self.last_fisheye = fe
+                self.last_rgb = fe.rgb
+                self.last_depth = fe.dist_m
+                self.last_safety = self.fisheye_cam.analyze_front_obstacles_and_hands(fe, pelvis_pos, yaw, lp_w, rp_w)
+                if self.ctrl.stage == 0:
+                    self.last_det = self.fisheye_grounder.ground_fisheye(self.fisheye_cam, fe, self.box_prompt, pelvis_pos=pelvis_pos, allow_siglip=False)
+                elif self.ctrl.stage == 2:
+                    self.last_det = self.fisheye_grounder.ground_fisheye(self.fisheye_cam, fe, self.dst_prompt, pelvis_pos=pelvis_pos, allow_siglip=False)
+                else:
+                    self.last_det = GroundedObject3D("", False, (0, 0, 0, 0), np.zeros(3, dtype=np.float32), 0.0, 0.0, 0, "fisheye160")
             else:
-                self._set_head_pan(self.head_pan_rad * 0.85)
-            rgb, depth = self._capture_head_rgbd(data, sync_kin=False)
-            cam_p = data.cam_xpos[self.head_cam_id].copy()
-            cam_R = data.cam_xmat[self.head_cam_id].copy()
-            if self.ctrl.stage == 0:
-                self.last_det = self.grounder.ground(rgb, depth, self.box_prompt, cam_p, cam_R, HEAD_CAM_FOVY)
-            elif self.ctrl.stage == 2:
-                self.last_det = self.grounder.ground(rgb, depth, self.dst_prompt, cam_p, cam_R, HEAD_CAM_FOVY)
-            else:
-                self.last_det = GroundedObject3D("", False, (0, 0, 0, 0), np.zeros(3, dtype=np.float32), 0.0, 0.0, 0, "gaze")
+                if self.ctrl.stage in (0, 1):
+                    des_pan = wrap_angle_np(math.atan2(float(self.est_box_pos[1] - pelvis_pos[1]), float(self.est_box_pos[0] - pelvis_pos[0])) - yaw)
+                    self._set_head_pan(float(np.clip(des_pan, -1.05, 1.05)))
+                elif self.ctrl.stage in (2, 3):
+                    des_pan = wrap_angle_np(math.atan2(float(self.est_tb_pos[1] - pelvis_pos[1]), float(self.est_tb_pos[0] - pelvis_pos[0])) - yaw)
+                    self._set_head_pan(float(np.clip(des_pan, -1.05, 1.05)))
+                else:
+                    self._set_head_pan(self.head_pan_rad * 0.85)
+                rgb, depth = self._capture_head_rgbd(data, sync_kin=False)
+                cam_p = data.cam_xpos[self.head_cam_id].copy()
+                cam_R = data.cam_xmat[self.head_cam_id].copy()
+                if self.ctrl.stage == 0:
+                    self.last_det = self.grounder.ground(rgb, depth, self.box_prompt, cam_p, cam_R, HEAD_CAM_FOVY)
+                elif self.ctrl.stage == 2:
+                    self.last_det = self.grounder.ground(rgb, depth, self.dst_prompt, cam_p, cam_R, HEAD_CAM_FOVY)
+                else:
+                    self.last_det = GroundedObject3D("", False, (0, 0, 0, 0), np.zeros(3, dtype=np.float32), 0.0, 0.0, 0, "gaze")
 
         # Pure Zero-Oracle + Proprioceptive Box State Estimate fed into Omni-NSM v5:
         if self.ctrl.stage == 0:
@@ -667,29 +710,117 @@ def _parse_w10_prompt(prompt: str, seed: int = 0) -> tuple[str, str, str, float,
 def run_interactive_viewer(
     model: mujoco.MjModel,
     ctrl: OmniNSMController,
-    vlm_backend: str = "openvocab_rgbd",
-    init_prompt: str = "把红色箱子搬到蓝色平台上",
+    vlm_backend: str = "siglip_fisheye",
+    camera_mode: str = "fisheye160",
+    llm_backend: str = "auto",
+    init_prompt: str = "把红色箱子搬到蓝色平台上，放稳后挥挥手",
     seed: int = 0,
 ) -> None:
-    """Interactive macOS mjpython 3D viewer for Week 10 Zero-Oracle Egocentric Vision + VLM 3D Grounding."""
+    """Interactive macOS mjpython 3D viewer for Week 10:
+    LLM Task-Graph Brain + 160-deg Fisheye SigLIP 3D Grounding + 50 Hz Omni-NSM + Safe Mode 5 Equilibrator!"""
     import mujoco.viewer as mj_viewer
 
+    planner = LLMTaskGraphPlanner(backend=llm_backend)
     grounder = Qwen25VL3DGrounder() if vlm_backend == "qwen25vl" else OpenVocabRGBDGrounder()
-    agent = ZeroOracleVisualHOIAgent(model, ctrl, grounder, vision_every_n=5)
+    agent = ZeroOracleVisualHOIAgent(
+        model,
+        ctrl,
+        grounder,
+        vision_every_n=5,
+        camera_mode=camera_mode,
+        use_siglip=(vlm_backend == "siglip_fisheye"),
+    )
     data = mujoco.MjData(model)
 
+    def _w10_scene_graph() -> dict[str, Any]:
+        return {
+            "room": "Week 10 Zero-Oracle Multi-Distractor Room (160-deg Fisheye Egocentric)",
+            "robot_carrying": None,
+            "objects": [
+                {"id": "red_box", "surface": "source_table", "query": "red box", "aliases": ["红箱", "红色箱子", "箱子", "red box", "box"]}
+            ],
+            "surfaces": [
+                {"id": "source_table", "query": "gray source table", "aliases": ["源桌", "A桌", "source table"]},
+                {"id": "green_platform", "query": "green platform", "aliases": ["绿", "绿色平台", "绿色", "green", "green platform"]},
+                {"id": "blue_platform", "query": "blue platform", "aliases": ["蓝", "蓝色平台", "蓝色", "blue", "blue platform"]},
+            ],
+        }
+
     cur_seed = seed
-    bp, dp, dcol, ang, dab, syaw = _parse_w10_prompt(init_prompt, seed=cur_seed)
-    gt = agent.setup_randomized_room(data, bp, dp, dcol, ang, dab, syaw, start_dist_a=1.25, start_lat=0.0)
+    active_nodes: list[SkillNode] = []
+    node_idx = 0
+    node_steps = 0
+    settle_steps = 0
+    hoi_step_i = 0
+    hoi_post_hold = 0
+    last_phase = ""
+    reported_box = False
+    reported_dst = False
+    gt: dict[str, Any] = {}
+
+    def _ensure_safe_idle() -> None:
+        if ctrl.mode != 5 or ctrl.player.names[ctrl.player.clip_id] != "ai4anim_idle":
+            ctrl.set_mimic_clip("ai4anim_idle", smooth=True)
+
+    def _start_prompt(raw_prompt: str, new_room: bool = True) -> None:
+        nonlocal active_nodes, node_idx, node_steps, settle_steps, hoi_step_i, hoi_post_hold
+        nonlocal last_phase, reported_box, reported_dst, gt
+        tg = planner.plan(raw_prompt, _w10_scene_graph())
+        active_nodes = list(tg.nodes)
+        node_idx = 0
+        node_steps = 0
+        settle_steps = 0
+        hoi_step_i = 0
+        hoi_post_hold = 0
+        last_phase = ""
+        reported_box = reported_dst = False
+
+        # Determine target platform color for randomized room setup (still 100% ZERO-oracle at runtime!)
+        cp_node = next((n for n in active_nodes if n.skill_type == "pick_carry_place"), None)
+        if cp_node is not None and cp_node.goal_surface:
+            hint_prompt = f"{cp_node.target_query or '红色箱子'} -> {cp_node.goal_query or cp_node.goal_surface}"
+        else:
+            hint_prompt = raw_prompt
+        if new_room:
+            bp, dp, dcol, ang, dab, syaw = _parse_w10_prompt(hint_prompt, seed=cur_seed)
+            gt = agent.setup_randomized_room(data, bp, dp, dcol, ang, dab, syaw, start_dist_a=1.25, start_lat=0.0)
+            ctrl.set_mimic_clip("ai4anim_idle", smooth=False)
+        print(f"  [W10 LLM TaskGraph | {tg.backend} | {tg.latency_ms:.0f}ms] {tg.intent_summary}", flush=True)
+        print(f"    -> Nodes ({len(active_nodes)}): {[n.label for n in active_nodes]}", flush=True)
+        if active_nodes:
+            _enter_w10_node(active_nodes[0])
+
+    def _enter_w10_node(nd: SkillNode) -> None:
+        nonlocal node_steps, hoi_step_i, hoi_post_hold
+        node_steps = 0
+        if nd.skill_type == "pick_carry_place":
+            hoi_step_i = 0
+            hoi_post_hold = 0
+            ctrl.sync_gait_phase_to_pose(data, speed=0.35)
+            ctrl.mode = 1
+            ctrl.stage = 0
+            ctrl.stage_steps = 0
+            ctrl.succeeded = False
+        elif nd.skill_type == "perform_skill":
+            clip = nd.clip or "kimodo_wave"
+            if clip == "kimodo_boxing":
+                nd.duration_s = min(nd.duration_s, 2.2)
+            elif clip == "hybrik_taiji":
+                nd.duration_s = min(nd.duration_s, 2.6)
+            elif clip == "hybrik_dance":
+                nd.duration_s = min(nd.duration_s, 1.6)
+            ctrl.set_mimic_clip(clip, smooth=True)
+        else:
+            _ensure_safe_idle()
+
+    _start_prompt(init_prompt, new_room=True)
     print(
-        "\n=== Week 10: Zero-Oracle Egocentric Vision + VLM 3D Grounding Interactive Viewer ===\n"
-        f"  当前指令: \"{init_prompt}\" (目标查询: '{bp}' -> '{dp}', 干扰箱+异色干扰平台已随机布置, 推理期零真值坐标!)\n"
-        "  提示: 可以在 MuJoCo 窗口中按 '[' / ']' 切换视角（包含 G1 头部第一视角 `head_rgbd_cam`！）\n"
-        "  在终端输入任意新指令即可重新随机布景并触发自主视觉搜寻搬运:\n"
-        "    示例1: 把红色箱子搬到绿色平台上\n"
-        "    示例2: 把红色箱子搬到右侧蓝色平台上\n"
-        "    示例3: Move the red box onto the green platform\n"
-        "    输入 'reset' 换一个随机种子重置房间，'quit' 退出。\n",
+        f"\n=== Week 10: LLM Task-Graph + {camera_mode.upper()} Vision + 50Hz Omni-NSM (Brain: {planner.active_backend}) ===\n"
+        "  提示: 160° 鱼眼相机可同时看到机器人双手、脚前障碍物与左右平台；按 '[' / ']' 切换相机视角！\n"
+        "  动作结束后自动切入 Mode 5 (ai4anim_idle) 全域平衡，绝不跌倒！终端随时输入多步指令:\n"
+        "    示例1: 把红色箱子搬到绿色平台上，放稳后挥挥手再打一段太极\n"
+        "    示例2: 先挥手打招呼，再把红色箱子搬到蓝色平台上，最后深蹲一次\n"
+        "    输入 'reset' 换随机种子重置房间，'quit' 退出。\n",
         flush=True,
     )
 
@@ -707,12 +838,6 @@ def run_interactive_viewer(
                 break
 
     threading.Thread(target=_stdin_loop, daemon=True).start()
-
-    step_i = 0
-    last_phase = ""
-    reported_box = False
-    reported_dst = False
-    reported_done = False
 
     try:
         with mj_viewer.launch_passive(model, data) as v:
@@ -732,40 +857,68 @@ def run_interactive_viewer(
                     if low in ("quit", "exit"):
                         stop_ev.set()
                         return
-                    if low == "reset":
-                        cur_seed += 1
-                        bp, dp, dcol, ang, dab, syaw = _parse_w10_prompt(init_prompt, seed=cur_seed)
-                    else:
+                    cur_seed += 1
+                    if low != "reset":
                         init_prompt = raw
-                        cur_seed += 1
-                        bp, dp, dcol, ang, dab, syaw = _parse_w10_prompt(raw, seed=cur_seed)
-                    gt = agent.setup_randomized_room(data, bp, dp, dcol, ang, dab, syaw, start_dist_a=1.25, start_lat=0.0)
-                    step_i = 0
-                    last_phase = ""
-                    reported_box = reported_dst = reported_done = False
-                    print(f"  [W10 Vision] 新随机场景(seed={cur_seed}) -> '{bp}' -> '{dp}' (零真值视觉搜寻启动)", flush=True)
+                    _start_prompt(init_prompt, new_room=True)
 
-                info = agent.step(data, step_i)
-                step_i += 1
+                if settle_steps > 0:
+                    settle_steps -= 1
+                    _ensure_safe_idle()
+                    ctrl.step_control(data, auto_hoi_fsm=False)
+                    if settle_steps == 0 and node_idx < len(active_nodes):
+                        _enter_w10_node(active_nodes[node_idx])
+                elif node_idx >= len(active_nodes):
+                    # Universal Mode 5 `ai4anim_idle` equilibrium after all tasks finish (NEVER tips over!)
+                    _ensure_safe_idle()
+                    ctrl.step_control(data, auto_hoi_fsm=False)
+                else:
+                    nd = active_nodes[node_idx]
+                    node_steps += 1
+                    advance = False
+                    if nd.skill_type == "pick_carry_place":
+                        info = agent.step(data, hoi_step_i)
+                        hoi_step_i += 1
+                        if info["vis_phase"] != last_phase:
+                            last_phase = info["vis_phase"]
+                            s_info = f" | HandsVis={agent.last_safety.get('both_hands_visible')} FrontObs={agent.last_safety.get('min_front_obstacle_m')}m" if agent.last_safety else ""
+                            print(f"  [W10 Phase] {last_phase} (t={hoi_step_i*0.02:5.2f}s, Pitch={info['torso_pitch_deg']:+4.1f}deg){s_info}", flush=True)
+                        if info["box_locked"] and not reported_box:
+                            reported_box = True
+                            err_cm = float(np.linalg.norm(info["est_box_pos"][:2] - gt["gt_box_xy"])) * 100.0
+                            print(f"  [W10 Grounded] 视觉锁定 '{agent.box_prompt}' 3D=({info['est_box_pos'][0]:.2f}, {info['est_box_pos'][1]:.2f}m) | 事后校验误差={err_cm:.2f}cm", flush=True)
+                        if info["dst_locked"] and not reported_dst:
+                            reported_dst = True
+                            err_cm = float(np.linalg.norm(info["est_tb_pos"][:2] - gt["gt_tgt_table_xy"])) * 100.0
+                            print(f"  [W10 Grounded] 视觉锁定 '{agent.dst_prompt}' 3D=({info['est_tb_pos'][0]:.2f}, {info['est_tb_pos'][1]:.2f}m) | 事后校验误差={err_cm:.2f}cm", flush=True)
+                        if info["vis_succeeded"]:
+                            hoi_post_hold += 1
+                            if hoi_post_hold >= 75:
+                                fin_cm = float(np.linalg.norm(data.qpos[30:32] - gt["gt_tgt_goal_xy"])) * 100.0
+                                print(f"  [W10 Mission] 零真值视觉搬运放置完成！放置误差={fin_cm:.2f}cm", flush=True)
+                                advance = True
+                    elif nd.skill_type == "perform_skill":
+                        ctrl.step_control(data, auto_hoi_fsm=False)
+                        if node_steps >= int(round(nd.duration_s * 50)):
+                            advance = True
+                    else:
+                        _ensure_safe_idle()
+                        ctrl.step_control(data, auto_hoi_fsm=False)
+                        if node_steps >= int(round(nd.duration_s * 50)):
+                            advance = True
+
+                    if advance:
+                        node_idx += 1
+                        if node_idx >= len(active_nodes):
+                            _ensure_safe_idle()
+                            print("  [W10 Brain] 全部 Task-Graph 节点执行完毕，已切入 Mode 5 (ai4anim_idle) 稳态直立待命！", flush=True)
+                        else:
+                            settle_steps = int(round(nd.settle_after_s * 50))
+                            _ensure_safe_idle()
+
                 for _ in range(4):
                     mujoco.mj_step(model, data)
                 v.sync()
-
-                if info["vis_phase"] != last_phase:
-                    last_phase = info["vis_phase"]
-                    print(f"  [W10 Phase] {last_phase} (t={step_i*0.02:5.2f}s, Pitch={info['torso_pitch_deg']:+4.1f}deg)", flush=True)
-                if info["box_locked"] and not reported_box:
-                    reported_box = True
-                    err_cm = float(np.linalg.norm(info["est_box_pos"][:2] - gt["gt_box_xy"])) * 100.0
-                    print(f"  [W10 Grounded] 视觉锁定 '{bp}' 3D=({info['est_box_pos'][0]:.2f}, {info['est_box_pos'][1]:.2f}m) | 事后校验误差={err_cm:.2f}cm", flush=True)
-                if info["dst_locked"] and not reported_dst:
-                    reported_dst = True
-                    err_cm = float(np.linalg.norm(info["est_tb_pos"][:2] - gt["gt_tgt_table_xy"])) * 100.0
-                    print(f"  [W10 Grounded] 视觉锁定 '{dp}' 3D=({info['est_tb_pos'][0]:.2f}, {info['est_tb_pos'][1]:.2f}m) | 事后校验误差={err_cm:.2f}cm", flush=True)
-                if info["vis_succeeded"] and not reported_done:
-                    reported_done = True
-                    fin_cm = float(np.linalg.norm(data.qpos[30:32] - gt["gt_tgt_goal_xy"])) * 100.0
-                    print(f"  [W10 Mission] 零真值视觉搬运放置完成！最终放置误差={fin_cm:.2f}cm，继续保持站稳（可输入新指令或 'reset'）", flush=True)
 
                 dt_rem = 0.02 - (time.perf_counter() - t0)
                 if dt_rem > 0:
@@ -776,15 +929,17 @@ def run_interactive_viewer(
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Week 10 Zero-Oracle Egocentric Vision + VLM 3D Grounding HOI")
+    p = argparse.ArgumentParser(description="Week 10 Zero-Oracle 160-deg Fisheye Vision + LLM Task-Graph + SigLIP 3D HOI")
     p.add_argument("--mjcf", type=str, default=str(REPO_ROOT / "assets_robots/g1_description/g1_23dof.xml"))
     p.add_argument("--onnx", type=str, default=str(REPO_ROOT / "checkpoints/g1_23dof_omni_nsm_v5_mjwarp.onnx"))
-    p.add_argument("--vlm_backend", type=str, default="openvocab_rgbd", choices=["openvocab_rgbd", "qwen25vl"])
+    p.add_argument("--camera", type=str, default="fisheye160", choices=["fisheye160", "pinhole"], help="Egocentric camera model (default: fisheye160 160-deg wide FOV!)")
+    p.add_argument("--vlm_backend", type=str, default="siglip_fisheye", choices=["siglip_fisheye", "openvocab_rgbd", "qwen25vl"])
+    p.add_argument("--llm_backend", type=str, default="auto", choices=["auto", "local_qwen", "api", "rule"])
     p.add_argument("--out_dir", type=str, default=str(REPO_ROOT / "assets"))
     p.add_argument("--no_media", action="store_true")
-    p.add_argument("--viewer", action="store_true", help="Launch interactive macOS mjpython 3D viewer (press '['/']' to switch to head_rgbd_cam!)")
+    p.add_argument("--viewer", action="store_true", help="Launch interactive macOS mjpython 3D viewer")
     p.add_argument("--interactive", action="store_true", help="Alias for --viewer")
-    p.add_argument("--prompt", type=str, default="把红色箱子搬到蓝色平台上", help="Initial natural-language command in --viewer mode")
+    p.add_argument("--prompt", type=str, default="把红色箱子搬到蓝色平台上，放稳后挥挥手", help="Initial natural-language command in --viewer mode")
     p.add_argument("--seed", type=int, default=0, help="Room randomization seed in --viewer mode")
     args = p.parse_args()
 
@@ -801,6 +956,8 @@ def main() -> None:
             model,
             ctrl,
             vlm_backend=args.vlm_backend,
+            camera_mode=args.camera,
+            llm_backend=args.llm_backend,
             init_prompt=args.prompt,
             seed=args.seed,
         )

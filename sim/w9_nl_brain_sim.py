@@ -60,6 +60,7 @@ from g1_23dof_mjwarp_hoi_env import (  # noqa: E402
 )
 from g1_23dof_omni_nsm_v5_sim import OmniNSMController  # noqa: E402
 from g1_23dof_utils import G1_23DOF_EFFORT_LIMITS, G1_23DOF_JOINT_NAMES, G1_23DOF_KDS, G1_23DOF_KPS  # noqa: E402
+from llm_task_planner import LLMTaskGraphPlanner, TaskGraph  # noqa: E402
 from w9_nl_brain_planner import (  # noqa: E402
     BTNode,
     SceneZone,
@@ -146,9 +147,16 @@ def build_g1_w9_3zone_mjcf_model(mjcf_path: str | Path, visual_studio: bool = Tr
 class Week9NLBrainExecutor:
     """Executes multi-step Behavior-Tree plans on ONE unified Omni-NSM v5 ONNX with live replanning."""
 
-    def __init__(self, model: mujoco.MjModel, ctrl: OmniNSMController) -> None:
+    def __init__(
+        self,
+        model: mujoco.MjModel,
+        ctrl: OmniNSMController,
+        llm_planner: LLMTaskGraphPlanner | None = None,
+    ) -> None:
         self.model = model
         self.ctrl = ctrl
+        self.llm_planner = llm_planner
+        self.last_task_graph: TaskGraph | None = None
         self.table_c_mocap = int(model.body_mocapid[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "table_c")])
         self.zones: dict[str, SceneZone] = {}
         self.box_zone = "A"
@@ -162,13 +170,15 @@ class Week9NLBrainExecutor:
         self.plan_done = False
         self.replan_count = 0
         self._bridge_steps = 0
+        self._settle_steps = 0
         self._align_pre_a = False
         self._clear_table_steps = 0
         self._clear_target_xy = np.zeros(2, dtype=np.float32)
 
-    def setup_room(self, data: mujoco.MjData, start_dist_a: float = 1.55, start_lat: float = 0.0) -> None:
+    def setup_room(self, data: mujoco.MjData, start_dist_a: float = 1.25, start_lat: float = 0.0) -> None:
         self.ctrl.reset_state()
         self._bridge_steps = 0
+        self._settle_steps = 0
         self._align_pre_a = False
         self._clear_table_steps = 0
         ta_yaw = 0.0
@@ -216,17 +226,61 @@ class Week9NLBrainExecutor:
         data.xfrc_applied[:] = 0.0
         mujoco.mj_forward(self.model, data)
 
-        self.ctrl.mode = 0
-        self.ctrl.c_action[:] = [1.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+        # CRITICAL STABILITY FIX: Always hold open-space idle in Universal Mode 5 `ai4anim_idle`
+        # (NEVER out-of-distribution HOI Mode 0, which assumes close proximity to Table B!).
+        self.ctrl.set_mimic_clip("ai4anim_idle", smooth=False)
         self.plan = []; self.node_idx = 0; self.node_steps = 0
         self.completed_nodes = []; self.plan_done = False; self.replan_count = 0
+
+    def _build_scene_graph(self, data: mujoco.MjData) -> dict[str, Any]:
+        carrying = (self.ctrl.stage == 2) and (float(data.qpos[32]) > BOX_REST_Z + 0.06)
+        return {
+            "room": "Week 9 3-Zone Real-Physics Manipulation Room",
+            "robot_pos_xy": [round(float(data.qpos[0]), 2), round(float(data.qpos[1]), 2)],
+            "robot_carrying": "red_box" if carrying else None,
+            "objects": [
+                {
+                    "id": "red_box",
+                    "surface": self.box_zone,
+                    "query": "red box",
+                    "aliases": ["红箱", "红色箱子", "箱子", "盒子", "box", "red box", "crate", "parcel"],
+                }
+            ],
+            "surfaces": [
+                {"id": "A", "query": "source table A", "aliases": ["A", "A区", "源桌", "起点", "zone a", "table a"]},
+                {"id": "B", "query": "left green platform", "aliases": ["B", "B区", "绿", "绿色平台", "左侧", "左", "green", "left", "zone b"]},
+                {"id": "C", "query": "right blue platform", "aliases": ["C", "C区", "蓝", "蓝色平台", "右侧", "右", "blue", "right", "zone c"]},
+            ],
+        }
+
+    def _task_graph_to_bt(self, tg: TaskGraph) -> list[BTNode]:
+        bt: list[BTNode] = []
+        for sn in tg.nodes:
+            if sn.skill_type == "navigate":
+                tz = sn.goal_surface if sn.goal_surface in self.zones else self.box_zone
+                bt.append(BTNode("navigate", {"target_zone": tz, "gait": sn.gait or "walk", "settle_after_s": sn.settle_after_s}, sn.label))
+            elif sn.skill_type == "pick_carry_place":
+                sz = sn.src_surface if sn.src_surface in self.zones else self.box_zone
+                dz = sn.goal_surface if sn.goal_surface in self.zones else ("B" if sz != "B" else "C")
+                bt.append(BTNode("carry_place", {"src_zone": sz, "dst_zone": dz, "settle_after_s": sn.settle_after_s}, sn.label))
+            elif sn.skill_type == "perform_skill":
+                bt.append(BTNode("perform_skill", {"clip": sn.clip or "kimodo_wave", "duration_s": sn.duration_s, "settle_after_s": sn.settle_after_s}, sn.label))
+            else:
+                bt.append(BTNode("perform_skill", {"clip": "ai4anim_idle", "duration_s": sn.duration_s, "settle_after_s": 0.4}, sn.label))
+        return bt
 
     def _obstacles(self) -> list[tuple[np.ndarray, float, float, float]]:
         return [(z.pos_xy, z.yaw, z.half_x, z.half_y) for z in self.zones.values()]
 
     def set_instruction(self, text: str, data: mujoco.MjData, interrupt: bool = False) -> list[BTNode]:
-        """Compile natural language into a Behavior-Tree plan (supports LIVE mid-execution interruption!)."""
-        new_plan = parse_nl_to_behavior_tree(text, self.zones, default_src=self.box_zone, default_dst="B" if self.box_zone != "B" else "C")
+        """Compile natural language via Real LLM Task-Graph Planner (or fallback) with LIVE interruption!"""
+        if self.llm_planner is not None and self.llm_planner.active_backend != "rule_fallback":
+            tg = self.llm_planner.plan(text, self._build_scene_graph(data))
+            self.last_task_graph = tg
+            new_plan = self._task_graph_to_bt(tg)
+        else:
+            new_plan = parse_nl_to_behavior_tree(text, self.zones, default_src=self.box_zone, default_dst="B" if self.box_zone != "B" else "C")
+            self.last_task_graph = None
         self.active_instruction = text
         if interrupt:
             self.replan_count += 1
@@ -307,7 +361,12 @@ class Week9NLBrainExecutor:
                 #   - Bridge in-place/expressive clips (wave/squat/taiji/dance/boxing) through ai4anim_idle (25 steps) + Phase Match!
                 if self.ctrl.mode == 5:
                     cur_clip = self.ctrl.player.names[self.ctrl.player.clip_id]
-                    if any(k in cur_clip for k in ("run", "jog", "bigsteps", "walk")):
+                    if cur_clip == "ai4anim_idle":
+                        # Already settled in universal equilibrium -> directly phase-match into smooth EMA Mode 1!
+                        self.ctrl.sync_gait_phase_to_pose(data, speed=0.35)
+                        self.ctrl.mode = 1
+                        self._bridge_steps = 0
+                    elif any(k in cur_clip for k in ("run", "jog", "bigsteps", "walk")):
                         self.ctrl.set_mimic_clip("ai4anim_walk", smooth=True)
                         self._bridge_steps = 25
                     elif "mirror" in cur_clip:
@@ -347,12 +406,29 @@ class Week9NLBrainExecutor:
         else:
             self.ctrl.mode = 0
 
+    def _ensure_safe_idle(self) -> None:
+        """Hold universal Mode 5 `ai4anim_idle` equilibrium (never out-of-distribution HOI Mode 0!)."""
+        cur_clip = self.ctrl.player.names[self.ctrl.player.clip_id]
+        if self.ctrl.mode != 5 or cur_clip != "ai4anim_idle":
+            self.ctrl.set_mimic_clip("ai4anim_idle", smooth=True)
+
     def step(self, data: mujoco.MjData) -> dict[str, Any]:
         if self.plan_done or self.node_idx >= len(self.plan):
-            self.ctrl.mode = 0
+            self._ensure_safe_idle()
             info = self.ctrl.step_control(data, auto_hoi_fsm=False)
-            info["bt_node"] = "DONE"
+            info["bt_node"] = "IDLE_READY" if not self.plan else "DONE"
             info["plan_done"] = True
+            return info
+
+        # Smooth momentum-damping settle bridge between consecutive Task-Graph nodes
+        if self._settle_steps > 0:
+            self._settle_steps -= 1
+            self._ensure_safe_idle()
+            info = self.ctrl.step_control(data, auto_hoi_fsm=False)
+            info["bt_node"] = "SETTLE_BRIDGE"
+            info["plan_done"] = False
+            if self._settle_steps == 0 and self.node_idx < len(self.plan):
+                self._enter_node(self.plan[self.node_idx], data)
             return info
 
         node = self.plan[self.node_idx]
@@ -481,9 +557,16 @@ class Week9NLBrainExecutor:
             self.node_idx += 1
             if self.node_idx >= len(self.plan):
                 self.plan_done = True
-                self.ctrl.mode = 0
+                self._ensure_safe_idle()
             else:
-                self._enter_node(self.plan[self.node_idx], data)
+                next_node = self.plan[self.node_idx]
+                # Insert smooth equilibrium damping bridge between incompatible skills (skip if navigating right into carry_place!)
+                settle_s = float(node.params.get("settle_after_s", 0.0))
+                if settle_s > 0.0 and not (node.kind == "navigate" and next_node.kind == "carry_place"):
+                    self._settle_steps = int(round(settle_s * 50))
+                    self._ensure_safe_idle()
+                else:
+                    self._enter_node(next_node, data)
 
         info["bt_node"] = node.label
         info["plan_done"] = self.plan_done
@@ -660,22 +743,32 @@ def _render_w9_showcase(model: mujoco.MjModel, ctrl: OmniNSMController, exe: Wee
     plt.close(fig)
 
 
-def run_interactive_viewer(model: mujoco.MjModel, ctrl: OmniNSMController, init_prompt: str | None = None) -> None:
+def run_interactive_viewer(
+    model: mujoco.MjModel,
+    ctrl: OmniNSMController,
+    init_prompt: str | None = None,
+    llm_backend: str = "auto",
+) -> None:
     import mujoco.viewer as mj_viewer
 
+    planner = LLMTaskGraphPlanner(backend=llm_backend)
     data = mujoco.MjData(model)
-    exe = Week9NLBrainExecutor(model, ctrl)
+    exe = Week9NLBrainExecutor(model, ctrl, llm_planner=planner)
     exe.setup_room(data)
     if init_prompt:
         plan = exe.set_instruction(init_prompt, data, interrupt=False)
+        if exe.last_task_graph is not None:
+            print(f"  [LLM TaskGraph | {exe.last_task_graph.backend} | {exe.last_task_graph.latency_ms:.0f}ms] {exe.last_task_graph.intent_summary}", flush=True)
         print(f"  [W9 Brain] 初始指令已规划 {len(plan)} 步: {[n.label for n in plan]}", flush=True)
+
     cmd_q: queue.Queue[str] = queue.Queue()
+    tg_q: queue.Queue[tuple[str, TaskGraph | None, bool]] = queue.Queue()
     stop_ev = threading.Event()
 
     def _stdin() -> None:
         print(
-            "\n=== Week 9: Natural-Language Interactive Brain (Powered by Single Unified Omni-NSM v5) ===\n"
-            "  直接在终端输入任意中/英文多步自然语言指令（支持中途打断重规划！）:\n"
+            f"\n=== Week 9: LLM Task-Graph Brain + 50Hz Omni-NSM v5 (Brain: {planner.active_backend}) ===\n"
+            "  机器人已以 Mode 5 (ai4anim_idle) 全域稳态直立待命，随时输入任意中/英文自然语言指令（支持中途打断！）:\n"
             "    示例1: 快跑到红色箱子旁边，把它搬到右侧蓝色平台上，然后停下来挥挥手\n"
             "    示例2: 用视频里那个动作走两步，再把A区的箱子搬去B区\n"
             "    示例3: 先左手挥手打招呼，再搬到左侧绿色平台，最后深蹲一次打太极\n"
@@ -687,6 +780,10 @@ def run_interactive_viewer(model: mujoco.MjModel, ctrl: OmniNSMController, init_
             if not line:
                 break
             cmd_q.put(line.strip())
+
+    def _async_llm_plan(raw_text: str, sg_snap: dict[str, Any], is_interrupt: bool) -> None:
+        tg = planner.plan(raw_text, sg_snap) if planner.active_backend != "rule_fallback" else None
+        tg_q.put((raw_text, tg, is_interrupt))
 
     threading.Thread(target=_stdin, daemon=True).start()
     with mj_viewer.launch_passive(model, data) as v:
@@ -701,9 +798,38 @@ def run_interactive_viewer(model: mujoco.MjModel, ctrl: OmniNSMController, init_
                 if raw.lower() in ("quit", "exit"):
                     stop_ev.set(); return
                 if raw.lower() == "reset":
-                    exe.setup_room(data); print("  [W9] 房间已重置。", flush=True); continue
-                plan = exe.set_instruction(raw, data, interrupt=(not exe.plan_done and len(exe.plan) > 0))
-                print(f"  [W9 Brain] 已规划 {len(plan)} 步: {[n.label for n in plan]}", flush=True)
+                    exe.setup_room(data); print("  [W9] 房间已重置（稳态待命）。", flush=True); continue
+                is_int = (not exe.plan_done) and (len(exe.plan) > 0)
+                if planner.active_backend != "rule_fallback":
+                    print(f"  [LLM Brain] 正在理解意图并规划 Task Graph ({planner.active_backend})...", flush=True)
+                    sg_snap = exe._build_scene_graph(data)
+                    threading.Thread(target=_async_llm_plan, args=(raw, sg_snap, is_int), daemon=True).start()
+                else:
+                    plan = exe.set_instruction(raw, data, interrupt=is_int)
+                    print(f"  [W9 Brain] 已规划 {len(plan)} 步: {[n.label for n in plan]}", flush=True)
+
+            while not tg_q.empty():
+                raw_text, tg, is_int = tg_q.get_nowait()
+                if tg is not None:
+                    exe.last_task_graph = tg
+                    new_plan = exe._task_graph_to_bt(tg)
+                    exe.active_instruction = raw_text
+                    if is_int:
+                        exe.replan_count += 1
+                    exe.plan = new_plan
+                    exe.node_idx = 0
+                    exe.node_steps = 0
+                    exe._settle_steps = 0
+                    exe.plan_done = False
+                    if exe.plan:
+                        exe._enter_node(exe.plan[0], data)
+                    print(f"  [LLM TaskGraph | {tg.backend} | {tg.latency_ms:.0f}ms] {tg.intent_summary}", flush=True)
+                    print(f"    -> Reasoning: {tg.reasoning}", flush=True)
+                    print(f"    -> Nodes ({len(new_plan)}): {[n.label for n in new_plan]}", flush=True)
+                else:
+                    plan = exe.set_instruction(raw_text, data, interrupt=is_int)
+                    print(f"  [W9 Brain] 已规划 {len(plan)} 步: {[n.label for n in plan]}", flush=True)
+
             exe.step(data)
             for _ in range(4):
                 mujoco.mj_step(model, data)
@@ -715,15 +841,16 @@ def run_interactive_viewer(model: mujoco.MjModel, ctrl: OmniNSMController, init_
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Week 9 Natural-Language Interactive Brain on Omni-NSM v5")
+    p = argparse.ArgumentParser(description="Week 9 LLM Task-Graph Interactive Brain on Omni-NSM v5")
     p.add_argument("--mjcf", type=str, default=str(REPO_ROOT / "assets_robots/g1_description/g1_23dof.xml"))
     p.add_argument("--onnx", type=str, default=str(REPO_ROOT / "checkpoints/g1_23dof_omni_nsm_v5_mjwarp.onnx"))
     p.add_argument("--out_dir", type=str, default=str(REPO_ROOT / "assets"))
     p.add_argument("--benchmark", action="store_true")
     p.add_argument("--no_media", action="store_true")
-    p.add_argument("--viewer", action="store_true", help="Launch interactive macOS mjpython 3D viewer + NL terminal")
-    p.add_argument("--interactive", action="store_true", help="Alias for --viewer (interactive NL terminal + 3D viewer)")
+    p.add_argument("--viewer", action="store_true", help="Launch interactive macOS mjpython 3D viewer + LLM NL terminal")
+    p.add_argument("--interactive", action="store_true", help="Alias for --viewer (interactive LLM NL terminal + 3D viewer)")
     p.add_argument("--prompt", type=str, default=None, help="Optional initial natural-language command to run immediately in --viewer")
+    p.add_argument("--llm_backend", type=str, default="auto", choices=["auto", "local_qwen", "api", "rule"], help="High-level LLM backend (default: auto -> local Qwen2.5 MPS or API)")
     args = p.parse_args()
 
     mjcf_path = Path(args.mjcf)
@@ -735,7 +862,7 @@ def main() -> None:
     model, _ = build_g1_w9_3zone_mjcf_model(str(mjcf_path), visual_studio=True)
     ctrl = OmniNSMController(model, omni_onnx_path=args.onnx)
     if args.viewer or args.interactive:
-        run_interactive_viewer(model, ctrl, init_prompt=args.prompt)
+        run_interactive_viewer(model, ctrl, init_prompt=args.prompt, llm_backend=args.llm_backend)
     else:
         summary = run_week9_benchmark(model, ctrl, Path(args.out_dir), render_media=not args.no_media)
         print("\n=== WEEK 9 NL BRAIN BENCHMARK SUMMARY ===", flush=True)

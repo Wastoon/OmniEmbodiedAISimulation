@@ -1,0 +1,19 @@
+{
+  "scene": "AI043_001_Blender.blend",
+  "prompt": "把边桌上的木箱搬到橡木餐桌上放稳，然后挥挥手打招呼，最后打一段太极",
+  "llm_backend": "local_Qwen2.5-0.5B-Instruct(mps)",
+  "task_graph_nodes": [
+    "Pick up wooden crate",
+    "Wave greeting",
+    "Hang out in a relaxed posture"
+  ],
+  "camera_fov_deg": 160.0,
+  "both_hands_visible": true,
+  "survived": true,
+  "post_mission_upright_s": 2.0,
+  "placed_on_oak_dining_table": true,
+  "final_placement_err_cm": 5.18,
+  "final_pelvis_z_m": 0.786,
+  "recorded_frames_25fps": 562,
+  "duration_s": 22.48
+}

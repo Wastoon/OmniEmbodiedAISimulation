@@ -1,0 +1,75 @@
+{
+  "source_blend": "AI043_001_Blender.blend",
+  "units": "METRIC_1.0",
+  "floor_bounds": {
+    "min": [
+      -2.931,
+      -3.693,
+      -0.0
+    ],
+    "max": [
+      2.702,
+      3.621,
+      0.01
+    ]
+  },
+  "oak_dining_table_bounds": {
+    "min": [
+      -1.278,
+      0.723,
+      0.009
+    ],
+    "max": [
+      0.948,
+      1.742,
+      0.719
+    ]
+  },
+  "side_console_bounds": {
+    "min": [
+      -3.085,
+      1.351,
+      0.009
+    ],
+    "max": [
+      -2.635,
+      2.381,
+      0.765
+    ]
+  },
+  "kitchen_counter_bounds": {
+    "min": [
+      -2.833,
+      2.887,
+      0.869
+    ],
+    "max": [
+      2.34,
+      3.619,
+      0.9
+    ]
+  },
+  "studio_camera": {
+    "name": "VRayCam001.001",
+    "loc": [
+      -1.126,
+      -3.113,
+      1.222
+    ],
+    "rot_euler": [
+      1.571,
+      0.001,
+      0.001
+    ],
+    "lens_mm": 40.0
+  },
+  "cleared_walkway_chair": "AI43_001_014.001",
+  "exported_triangles": {
+    "kitchen_room_shell.stl": 5360,
+    "kitchen_cabinets.stl": 31630,
+    "oak_dining_table.stl": 10654,
+    "side_console.stl": 12704,
+    "dining_chairs.stl": 21183,
+    "kitchen_crate.stl": 2342
+  }
+}

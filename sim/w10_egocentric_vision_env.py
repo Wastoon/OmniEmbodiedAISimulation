@@ -32,6 +32,8 @@ from g1_23dof_mjwarp_hoi_env import (  # noqa: E402
     prepare_g1_23dof_clean_xml,
 )
 from g1_23dof_utils import G1_23DOF_EFFORT_LIMITS, G1_23DOF_JOINT_NAMES, G1_23DOF_KDS, G1_23DOF_KPS  # noqa: E402
+sys.path.insert(0, str(REPO_ROOT / "sim"))
+from fisheye_camera import attach_fisheye_rig_to_spec  # noqa: E402
 
 HEAD_CAM_NAME = "head_rgbd_cam"
 HEAD_CAM_W = 320
@@ -70,13 +72,14 @@ def build_g1_w10_egocentric_mjcf_model(
     else:
         floor.rgba = [0.22, 0.26, 0.32, 1.0]
 
-    # 1. Mount Egocentric Head RGB-D Camera on `torso_link` (eye-level ~1.22 m, pitched -26 deg forward-down)
+    # 1. Mount Egocentric Head RGB-D Pinhole Camera + 5-Face 160-deg Fisheye Rig on `torso_link`
     torso = spec.body("torso_link")
     cam = torso.add_camera()
     cam.name = HEAD_CAM_NAME
     cam.pos = [0.11, 0.0, 0.42]
     cam.quat = [0.599661, 0.37471, -0.37471, -0.599661]  # exact xyaxes [0,-1,0, 0.4384,0,0.8988] (-26 deg pitch)
     cam.fovy = HEAD_CAM_FOVY
+    attach_fisheye_rig_to_spec(spec, body_name="torso_link")
     visor = torso.add_geom()
     visor.name = "head_rgbd_visor"; visor.type = mujoco.mjtGeom.mjGEOM_BOX
     visor.pos = [0.09, 0.0, 0.42]; visor.size = [0.025, 0.055, 0.018]

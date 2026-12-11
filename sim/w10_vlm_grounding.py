@@ -467,6 +467,233 @@ class SigLIPOpenVocab3DGrounder:
         return GroundedObject3D(prompt, True, (x1, y1, x2, y2), pos_w, yaw_w, best_prob, n_pts, "siglip_openvocab")
 
 
+class SigLIPFisheye3DGrounder:
+    """160-deg Wide-FOV Equidistant Fisheye + Distortion-Free Rectilinear Crop + Pretrained SigLIP 3D Grounder!
+
+    Solves the pinhole narrow-FOV blindspot:
+      - Sees BOTH G1's hands, floor obstacles directly in front of feet, and left/right tables (+-80 deg)
+        in ONE single frame without needing blind torso rotation!
+      - Unwarps each depth-segmented proposal into a distortion-free 224x224 rectilinear tangent crop
+        before scoring with pretrained `google/siglip-base-patch16-224` (MPS/CUDA/CPU).
+      - Unprojects the winning mask via exact closed-form equidistant fisheye rays `r = f * theta`.
+    """
+
+    def __init__(self, use_siglip: bool = True, model_id: str = "google/siglip-base-patch16-224") -> None:
+        self.model_id = model_id
+        self.use_siglip = use_siglip
+        self._proc = None
+        self._model = None
+        self._device = "cpu"
+        self.backend_name = "fisheye160_rgbd"
+        if use_siglip:
+            self._try_load_siglip()
+
+    def _try_load_siglip(self) -> None:
+        try:
+            import shutil
+            import torch
+            from transformers import AutoModel, AutoProcessor
+
+            cache_dir = Path.home() / ".cache/huggingface/hub" / f"models--{self.model_id.replace('/', '--')}"
+            if not cache_dir.exists():
+                free_gb = shutil.disk_usage(Path.home()).free / (1024 ** 3)
+                if free_gb < 1.0:
+                    print(f"  [Fisheye-SigLIP] Disk guard ({free_gb:.2f} GB free < 1.0 GB); using fast zero-disk fisheye160 geometric 3D grounder.", flush=True)
+                    return
+
+            if torch.cuda.is_available():
+                self._device = "cuda"
+            elif torch.backends.mps.is_available():
+                self._device = "mps"
+            else:
+                self._device = "cpu"
+            self._proc = AutoProcessor.from_pretrained(self.model_id)
+            self._model = AutoModel.from_pretrained(self.model_id).to(self._device)
+            self._model.eval()
+            self.backend_name = f"siglip_fisheye160({self._device})"
+            print(f"  [Fisheye-SigLIP] Loaded '{self.model_id}' on {self._device}!", flush=True)
+        except Exception as e:
+            print(f"  [Fisheye-SigLIP] Fallback to fast fisheye geometric grounder ({type(e).__name__}: {e})", flush=True)
+            self._proc = None
+            self._model = None
+
+    @staticmethod
+    def _depth_proposals(fisheye_cam: Any, frame: Any, pelvis_pos: np.ndarray | None = None) -> list[dict[str, Any]]:
+        """Class-agnostic 3D object/surface proposals directly from 160-deg fisheye RGB-D (ZERO oracle)."""
+        H, W = frame.rgb.shape[:2]
+        rgb = frame.rgb.astype(np.float32) / 255.0
+        r, g, b = rgb[:, :, 0], rgb[:, :, 1], rgb[:, :, 2]
+        cmax = np.maximum(np.maximum(r, g), b)
+        cmin = np.minimum(np.minimum(r, g), b)
+        sat = (cmax - cmin) / np.maximum(cmax, 1e-5)
+
+        valid = frame.valid_mask & (frame.dist_m > 0.35) & (frame.dist_m < 4.5)
+        # Reconstruct 3D world height Z for every pixel to discard floor (<0.08m) & ceiling (>1.8m)
+        rays = fisheye_cam.rays_cam.astype(np.float64)
+        pts_cam = rays * frame.dist_m[:, :, None].astype(np.float64)
+        pts_z = frame.cam_pos[2] + (
+            pts_cam[:, :, 0] * frame.cam_R[2, 0]
+            + pts_cam[:, :, 1] * frame.cam_R[2, 1]
+            + pts_cam[:, :, 2] * frame.cam_R[2, 2]
+        )
+        # Exclude robot's own torso/hands (< 0.42m from pelvis if provided)
+        fg = valid & (pts_z > 0.12) & (pts_z < 1.65)
+        if pelvis_pos is not None:
+            pts_x = frame.cam_pos[0] + (
+                pts_cam[:, :, 0] * frame.cam_R[0, 0] + pts_cam[:, :, 1] * frame.cam_R[0, 1] + pts_cam[:, :, 2] * frame.cam_R[0, 2]
+            )
+            pts_y = frame.cam_pos[1] + (
+                pts_cam[:, :, 0] * frame.cam_R[1, 0] + pts_cam[:, :, 1] * frame.cam_R[1, 1] + pts_cam[:, :, 2] * frame.cam_R[1, 2]
+            )
+            d_rob = np.hypot(pts_x - float(pelvis_pos[0]), pts_y - float(pelvis_pos[1]))
+            fg = fg & (d_rob > 0.45)
+
+        # Build class-agnostic connected components via quantized (depth, hue-band, height-band) clustering
+        # plus direct vivid-object masks so both boxes and tabletop surfaces become clean proposals!
+        cand_masks: list[tuple[str, np.ndarray]] = [
+            ("red_like", fg & (r > 0.48) & (r > g * 1.45) & (r > b * 1.45) & (sat > 0.35)),
+            ("yellow_like", fg & (r > 0.55) & (g > 0.45) & (b < 0.30) & (sat > 0.35)),
+            ("green_like", fg & (g > 0.42) & (g > r * 1.35) & (g > b * 1.25) & (sat > 0.30)),
+            ("blue_like", fg & (b > 0.45) & (b > r * 1.45) & (b > g * 1.10) & (sat > 0.30)),
+            ("wood_warm", fg & (pts_z > 0.55) & (pts_z < 1.05) & (r > 0.38) & (g > 0.25) & (r > b * 1.25)),
+            ("white_bright", fg & (pts_z > 0.70) & (pts_z < 1.25) & (cmin > 0.62) & (sat < 0.22)),
+        ]
+
+        proposals: list[dict[str, Any]] = []
+        for tag, m in cand_masks:
+            if int(m.sum()) < 22:
+                continue
+            ys, xs = np.where(m)
+            # Split horizontally if left/right clusters are far apart (> 70 px)
+            sub_masks = []
+            if xs.max() - xs.min() > 80:
+                xm = float(np.median(xs))
+                m1 = m.copy(); m1[:, int(xm):] = False
+                m2 = m.copy(); m2[:, :int(xm)] = False
+                if int(m1.sum()) >= 22:
+                    sub_masks.append(m1)
+                if int(m2.sum()) >= 22:
+                    sub_masks.append(m2)
+            if not sub_masks:
+                sub_masks = [m]
+
+            for sm in sub_masks:
+                sys_i, sxs_i = np.where(sm)
+                x1, x2 = int(sxs_i.min()), int(sxs_i.max())
+                y1, y2 = int(sys_i.min()), int(sys_i.max())
+                pts_w = fisheye_cam.unproject_mask(frame, sm)
+                if len(pts_w) < 15:
+                    continue
+                med_p = np.median(pts_w, axis=0)
+                med_ray = np.median(fisheye_cam.rays_cam[sm].astype(np.float64), axis=0)
+                med_ray /= max(float(np.linalg.norm(med_ray)), 1e-8)
+                ang_span = max(x2 - x1, y2 - y1) / max(float(fisheye_cam.f_fe), 1.0)
+                crop_fov = float(np.clip(math.degrees(ang_span) * 2.2, 34.0, 66.0))
+                proposals.append({
+                    "tag": tag,
+                    "mask": sm,
+                    "bbox": (x1, y1, x2, y2),
+                    "pts_w": pts_w,
+                    "med_p": med_p,
+                    "center_ray": med_ray,
+                    "crop_fov": crop_fov,
+                })
+        return proposals
+
+    def ground_fisheye(
+        self,
+        fisheye_cam: Any,
+        frame: Any,
+        prompt: str,
+        pelvis_pos: np.ndarray | None = None,
+        allow_siglip: bool = True,
+    ) -> GroundedObject3D:
+        """Open-vocabulary 3D grounding directly on a 160-deg FisheyeFrame (with distortion-free SigLIP scoring!)."""
+        proposals = self._depth_proposals(fisheye_cam, frame, pelvis_pos=pelvis_pos)
+        if not proposals:
+            return GroundedObject3D(prompt, False, (0, 0, 0, 0), np.zeros(3, dtype=np.float32), 0.0, 0.0, 0, self.backend_name)
+
+        pl = prompt.lower()
+        is_box = any(k in pl for k in ("box", "crate", "parcel", "bowl", "bag", "箱", "盒", "碗", "袋"))
+        # Translate Chinese query to rich English visual description for SigLIP
+        en_query = prompt
+        if "红" in prompt or "red" in pl:
+            en_query = "a red cardboard box on a table" if is_box else "a red surface"
+        elif "黄" in prompt or "yellow" in pl:
+            en_query = "a yellow box on a table"
+        elif "绿" in prompt or "green" in pl:
+            en_query = "a green table platform"
+        elif "蓝" in prompt or "blue" in pl:
+            en_query = "a blue table platform"
+        elif "木" in prompt or "wood" in pl or "crate" in pl:
+            en_query = "a wooden storage crate box" if is_box else "a large oak wooden dining table"
+        elif "碗" in prompt or "bowl" in pl:
+            en_query = "a white ceramic bowl"
+        elif "餐桌" in prompt or "dining" in pl:
+            en_query = "a large oak wooden dining table"
+
+        best = None
+        best_score = -1e9
+        if allow_siglip and self._model is not None and self._proc is not None:
+            import torch
+            from PIL import Image
+
+            crops = [
+                Image.fromarray(fisheye_cam.extract_rectilinear_crop(frame, p["center_ray"], crop_fov_deg=p["crop_fov"], out_size=224))
+                for p in proposals
+            ]
+            inputs = self._proc(text=[en_query], images=crops, padding="max_length", return_tensors="pt").to(self._device)
+            with torch.no_grad():
+                out = self._model(**inputs)
+                probs = torch.sigmoid(out.logits_per_image[:, 0]).detach().cpu().numpy()
+            for prop, sc in zip(proposals, probs):
+                if float(sc) > best_score:
+                    best_score = float(sc)
+                    best = prop
+            if best is None or best_score < 0.02:
+                return GroundedObject3D(prompt, False, (0, 0, 0, 0), np.zeros(3, dtype=np.float32), 0.0, 0.0, 0, self.backend_name)
+        else:
+            # Fast real-time geometric match on the same 160-deg fisheye proposals
+            want = "red_like"
+            if "绿" in prompt or "green" in pl:
+                want = "green_like"
+            elif "蓝" in prompt or "blue" in pl:
+                want = "blue_like"
+            elif "黄" in prompt or "yellow" in pl:
+                want = "yellow_like"
+            elif "碗" in prompt or "white" in pl or "bowl" in pl:
+                want = "white_bright"
+            elif "木" in prompt or "wood" in pl or "餐桌" in prompt or "dining" in pl:
+                want = "wood_warm"
+            matched = [p for p in proposals if p["tag"] == want]
+            if not matched:
+                return GroundedObject3D(prompt, False, (0, 0, 0, 0), np.zeros(3, dtype=np.float32), 0.0, 0.0, 0, self.backend_name)
+            best = max(matched, key=lambda p: len(p["pts_w"]))
+            best_score = min(0.99, len(best["pts_w"]) / 150.0)
+
+        # Ray-depth perspective center compensation (front visible face -> 3D object center)
+        med_p = best["med_p"].copy()
+        ray_w = med_p - frame.cam_pos
+        ray_xy = ray_w[:2]
+        r_norm = float(np.linalg.norm(ray_xy))
+        if r_norm > 1e-4:
+            u_xy = ray_xy / r_norm
+            offset_m = 0.102 if is_box else 0.055
+            med_p[0] += u_xy[0] * offset_m
+            med_p[1] += u_xy[1] * offset_m
+
+        return GroundedObject3D(
+            prompt=prompt,
+            found=True,
+            bbox_xyxy=best["bbox"],
+            pos_world=med_p.astype(np.float32),
+            yaw_world=0.0,
+            confidence=float(best_score),
+            num_3d_pts=len(best["pts_w"]),
+            backend=self.backend_name if (allow_siglip and self._model is not None) else "fisheye160_rgbd",
+        )
+
+
 class MultiFramePoseFilter:
     """Multi-frame sliding-median + EMA 3D pose filter rejecting bipedal gait head-bob noise!"""
 

@@ -183,8 +183,8 @@ class OmniNSMController:
         self.stand_b_xy = goal_b_xy - fwd_b * STANDOFF_DIST
         self.pre_b_xy = self.stand_b_xy - fwd_b * 0.44
 
-        sgn_b = 1.0 if (self.stand_b_xy[1] - self.table_a_pos[1]) >= 0.0 else -1.0
         left_a = np.array([-math.sin(ta_yaw), math.cos(ta_yaw)], dtype=np.float32)
+        sgn_b = 1.0 if float(np.dot(left_a, self.stand_b_xy - self.table_a_pos[:2])) >= 0.0 else -1.0
         self.clear_a_xy = self.stand_a_xy - fwd_a * 0.04 + left_a * (sgn_b * (TABLE_HALF_Y + 0.36))
 
     def setup_hoi_scene(
@@ -359,7 +359,9 @@ class OmniNSMController:
 
             dist_clear = float(np.linalg.norm(self.clear_a_xy - pelvis_pos[:2]))
             dist_pre = float(np.linalg.norm(self.pre_b_xy - pelvis_pos[:2]))
-            if (not self.s2_cleared_a) and (dist_clear < 0.30 or abs(pelvis_pos[1] - self.table_a_pos[1]) > TABLE_HALF_Y + 0.22):
+            left_a = np.array([-math.sin(self.table_a_yaw), math.cos(self.table_a_yaw)], dtype=np.float32)
+            lat_clear_a = abs(float(np.dot(left_a, pelvis_pos[:2] - self.table_a_pos[:2])))
+            if (not self.s2_cleared_a) and (dist_clear < 0.30 or lat_clear_a > TABLE_HALF_Y + 0.22):
                 self.s2_cleared_a = True
             if self.s2_cleared_a and dist_pre < 0.34:
                 self.s2_passed_pre = True

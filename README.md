@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**十五大核心里程碑（Week 1 ~ Week 10 全栈闭环：从单足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 自然语言交互大脑 → 零真值第一视角 RGB-D + VLM 3D 视觉定位自主搬运）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**十六大核心里程碑（Week 1 ~ Week 11 全栈闭环：从单足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼第一视角视觉 → 真实 Blender 厨房资产 1:1 物理交互与反向动画烘焙）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -20,10 +20,41 @@
 13. **Milestone 13 — SIGGRAPH Asia 2019 神经状态机 `NSM-HOI` → 统一全能神经状态机 `Omni-NSM`（Week 8 v1 → v2 → v4 → v5 完整演进留档）**：在完整保留 v1/v2/v4 全部源码与评测账本的基础上，**Week 8 v5（`Omni-NSM`，`train/omni_nsm_network.py` / `checkpoints/g1_23dof_omni_nsm_v5_mjwarp.onnx` / [W&B `omninsmv5k12upcycle`](https://forge.coreweave.com/wandb/wastoon/omni-embodied-g1-hoi/runs/omninsmv5k12upcycle)）** 通过 **MoE Upcycling** 将物理 HOI 专家组（`E0..E7`）与全动作库专家组（`E8..E11`）统一收口至**单一 $K=12$ 权重混合专家网络（`1.15M` 参数，206D 观测，零策略硬切）**：在 Mac 原生 `MuJoCo 4.1.0` 上实现 **Suite A 全库 `13/13 (100%)` 存活（均值 RMSE `5.11°`）+ `8/8 (100%)` 跨源硬切**、**Suite B `8/10 (80.0%)` 真实物理拾取-搬运-放置-3.0 s 站稳 + `2/2 (100%)` `±30 N` 侧推**（膝不对称 `0.47°`、落点误差 `8.89 cm`）、以及 **Suite C `29.30 s` 单一 ONNX 跨域连续编排 `100%` 存活**（拾箱 → 扛 `+30 N` 搬运 → 放稳站立 → 深蹲 → 挥手 → 拳击 → HybrIK 太极，全程零策略切换）！
 14. **Milestone 14 — 自然语言交互大脑（无视觉版：多步中英文指令解析 + 2D A* 避障 + 相位匹配平滑衔接 + 实时中途打断重规划，Week 9）**：在三桌台（A 源桌红箱 / B 左侧绿色平台 / C 右侧蓝色平台）真实物理房间中，基于单一 `Omni-NSM v5` 小脑搭建语言到行为树规划器（`sim/w9_nl_brain_planner.py`）、2D 占据栅格 A* 避障与 `sync_gait_phase_to_pose` 32-bin 步态库相位匹配过渡器（`sim/w9_nl_brain_sim.py`）：12 项涵盖快跑减速、视频 HybrIK 动作串接、未见英文改写、途中 `+30 N` 侧推及 **2 项实时中途改指令重规划** 的多步复合自然语言实测达到 **`11/12 (91.7%)`** 端到端自动完成率（含 `2/2` 中途打断重规划落点误差仅 `6.6 cm` / `9.9 cm`），支持 Mac `mjpython --viewer` 终端实时对话联动 3D 窗口！
 15. **Milestone 15 — 零真值第一视角 RGB-D 视觉 + 预训练 `SigLIP` 开放词表 3D 视觉定位端到端闭环（Week 10）**：彻底移除推理期物体与目标桌台真值坐标（**Zero-Oracle**），在 `g1_23dof.xml` 头部挂载主动云台 `head_rgbd_cam`（`320×240`, `fovy=68°`, `-26°` 俯角），结合多干扰物随机房间（目标红箱 + D 桌黄色干扰箱 + 随机互换颜色的绿/蓝平台）与深度反投影 + 多帧中值/EMA 滤波 + 手部运动学本体感知（`sim/w10_egocentric_vision_env.py` / `sim/w10_vlm_grounding.py` / `sim/w10_visual_hoi_sim.py`）：V100 上预训练 **`google/siglip-base-patch16-224`** 开放词表 3D 定位 8 组随机多干扰中英文指代达 **`8/8 (100.0%)`**（均值 3D 误差 **`9.51 cm`**、稳态 GPU 延迟 `23–42 ms`）；Mac 上 10 组随机零真值闭环视觉 HOI 实测达 **`8/10 (80.0%)`**（**10/10 视觉锁定红箱 `0.28 cm` 误差、10/10 锁定目标平台 `5.61 cm` 误差、最终放置均值误差 `9.89 cm`**，完全追平有真值坐标的 Week 8 v5 基线！），同步输出第一视角 RGB+BBox+Depth 与第三视角双屏高清视频！
+16. **Milestone 16 — 真实 LLM 长程任务图大脑 + `160°` 等距鱼眼第一视角视觉 + 真实 Blender 厨房资产双向物理交互（Week 11）**：
+    - **高层真实 LLM 任务图规划 + 全域平衡修复（`sim/llm_task_planner.py`）**：接入本地 Apple Silicon MPS 实跑的预训练 **`Qwen/Qwen2.5-0.5B-Instruct`**（同时兼容零本地磁盘占用的 `GEMINI_API_KEY` / `OPENAI_API_KEY` / `ARK_API_KEY` 云端 API），将任意中/英文指令规划为带平滑过渡时长 `settle_after_s` 的结构化 JSON **Task Graph**，底层由 50 Hz `Omni-NSM` 门控 MoE 执行；彻底定位并根治 Week 9 启动 1.2 s 跌倒及动作收尾倾倒根因——将空旷态待命与动作结束态统一收口至全域不变的 **Mode 5 (`ai4anim_idle`) 平衡器** + 节点间动量阻尼过渡，同时修复 `OmniNSMController` 桌台避让航点的旋转不变性（`left_a`）；
+    - **`160°` 广角等距鱼眼相机 + 去畸变 `SigLIP` 3D 定位（`sim/fisheye_camera.py`）**：基于头部 5 面 `94°` 立方体贴图 LUT 合成数学精确的 **`160°` 等距鱼眼（$r = f\theta$）RGB + 真实径向欧氏深度**，单帧同时覆盖**机器人双手、脚前近距障碍物与左右 ±80° 桌台**（`both_hands_visible = True`，单帧零转头红箱 3D 误差 `0.28 cm`），并实时输出无畸变 `224×224` 切平面裁剪图供 `SigLIP` 开放词表语义匹配；
+    - **真实 Blender 北欧厨房场景（`AI043_001_Blender.blend`）1:1 物理仿真与无损链接烘焙（`sim/blender_kitchen_exporter.py` / `sim/w11_blender_kitchen_sim.py` / `sim/blender_kitchen_bake.py`）**：1:1 公制导出真实北欧厨房架构与橡木餐桌（桌面实测高度 `0.719 m`），G1 在厨房内按 `Qwen2.5` 任务图自主完成 **抓起储物箱 → 穿越厨房搬运 → 精准放置于真实橡木餐桌（误差 `5.18 cm`！）→ 挥手 → 稳态直立（`pz = 0.786 m`）**，并将全套 24 连杆 + 互动箱体 25 FPS 物理轨迹无损链接烘焙为 **`10.79 MB` 动画工程 `AI043_001_G1_Interactive.blend`**（原 `586 MB` 工程零改动）并由 Blender 4.5 EEVEE Next 渲染实景画面！
 
 ---
 
 ## 🎬 效果展示
+
+### Week 11 真实场景突破（Milestone 16）：真实 LLM 任务图 + `160°` 鱼眼视觉 + 真实 Blender 北欧厨房双向物理交互
+
+![Week 11 Real Blender 4.5 EEVEE Next Hero Render: Unitree G1 Carrying Crate Across AI043_001 Kitchen](assets/w11_blender_kitchen_hero.png)
+
+![Week 11 Real Blender 4.5 EEVEE Next 6-Frame Studio Storyboard](assets/w11_blender_eevee_filmstrip.png)
+
+![Week 11 Real Blender Kitchen MuJoCo Dual-View Showcase (160-deg Fisheye RGB-D + Studio View)](assets/w11_kitchen_mujoco_dualview.gif)
+
+> 📹 **真实厨房双屏高清视频（左：`160°` 鱼眼 RGB + 径向深度，右：真实北欧厨房 3D 视角）**：[`assets/w11_kitchen_mujoco_dualview.mp4`](assets/w11_kitchen_mujoco_dualview.mp4)
+
+![Week 10/11 Camera Upgrade: 68-deg Pinhole vs 160-deg Equidistant Fisheye + Unwarped SigLIP Tangent Crops](assets/w10_fisheye160_vs_pinhole.png)
+
+> 🏠 **macOS 一键体验三大升级入口（`mjpython`）**：
+> ```bash
+> conda activate embodied-mac
+> # 1) Week 11：真实 Blender 厨房（AI043_001）实时自然语言交互（按 '[' / ']' 切摄影机/鱼眼视角）
+> mjpython sim/w11_blender_kitchen_sim.py --mjcf assets_robots/g1_description/g1_23dof.xml --kitchen_assets assets_kitchen --viewer
+>
+> # 2) Week 10：160° 鱼眼零真值视觉 + LLM 多步任务图（双手+障碍物全可见，动作结束稳态不倒）
+> mjpython sim/w10_visual_hoi_sim.py --mjcf assets_robots/g1_description/g1_23dof.xml --camera fisheye160 --prompt "把红色箱子搬到蓝色平台上，放稳后挥挥手" --viewer
+>
+> # 3) Week 9：LLM 任务图交互大脑（已根治启动跌倒与收尾倾倒，支持本地 Qwen2.5 MPS 或配置 GEMINI_API_KEY / OPENAI_API_KEY）
+> mjpython sim/w9_nl_brain_sim.py --mjcf assets_robots/g1_description/g1_23dof.xml --viewer
+> ```
+
+---
 
 ### Week 10 终极闭环（Milestone 15）：零真值第一视角 RGB-D + 预训练 `SigLIP` 开放词表 3D 视觉定位自主搬运
 
