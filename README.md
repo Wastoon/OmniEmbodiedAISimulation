@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**十六大核心里程碑（Week 1 ~ Week 11 全栈闭环：从单足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼第一视角视觉 → 真实 Blender 厨房资产 1:1 物理交互与反向动画烘焙）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**十七大核心里程碑（Week 1 ~ Week 12 全栈闭环：从单足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼第一视角视觉 → 真实 Blender 厨房资产 1:1 物理交互 → 物理硬约束 + 外环 VLM 语义 Critic 双环在线 Residual PPO 零穿模适配与场景原生静态物品通用抓握）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -24,10 +24,41 @@
     - **高层真实 LLM 任务图规划 + 全域平衡修复（`sim/llm_task_planner.py`）**：接入本地 Apple Silicon MPS 实跑的预训练 **`Qwen/Qwen2.5-0.5B-Instruct`**（同时兼容零本地磁盘占用的 `GEMINI_API_KEY` / `OPENAI_API_KEY` / `ARK_API_KEY` 云端 API），将任意中/英文指令规划为带平滑过渡时长 `settle_after_s` 的结构化 JSON **Task Graph**，底层由 50 Hz `Omni-NSM` 门控 MoE 执行；彻底定位并根治 Week 9 启动 1.2 s 跌倒及动作收尾倾倒根因——将空旷态待命与动作结束态统一收口至全域不变的 **Mode 5 (`ai4anim_idle`) 平衡器** + 节点间动量阻尼过渡，同时修复 `OmniNSMController` 桌台避让航点的旋转不变性（`left_a`）；
     - **`160°` 广角等距鱼眼相机 + 去畸变 `SigLIP` 3D 定位（`sim/fisheye_camera.py`）**：基于头部 5 面 `94°` 立方体贴图 LUT 合成数学精确的 **`160°` 等距鱼眼（$r = f\theta$）RGB + 真实径向欧氏深度**，单帧同时覆盖**机器人双手、脚前近距障碍物与左右 ±80° 桌台**（`both_hands_visible = True`，单帧零转头红箱 3D 误差 `0.28 cm`），并实时输出无畸变 `224×224` 切平面裁剪图供 `SigLIP` 开放词表语义匹配；
     - **真实 Blender 北欧厨房场景（`AI043_001_Blender.blend`）1:1 物理仿真与无损链接烘焙（`sim/blender_kitchen_exporter.py` / `sim/w11_blender_kitchen_sim.py` / `sim/blender_kitchen_bake.py`）**：1:1 公制导出真实北欧厨房架构与橡木餐桌（桌面实测高度 `0.719 m`），G1 在厨房内按 `Qwen2.5` 任务图自主完成 **抓起储物箱 → 穿越厨房搬运 → 精准放置于真实橡木餐桌（误差 `5.18 cm`！）→ 挥手 → 稳态直立（`pz = 0.786 m`）**，并将全套 24 连杆 + 互动箱体 25 FPS 物理轨迹无损链接烘焙为 **`10.79 MB` 动画工程 `AI043_001_G1_Interactive.blend`**（原 `586 MB` 工程零改动）并由 Blender 4.5 EEVEE Next 渲染实景画面！
+17. **Milestone 17 — 物理硬约束 + 外环 VLM 语义 Critic 驱动轻量在线 Residual PPO（内外双环 2 轮零穿模收敛）+ 真实 Blender 原生静态物品通用抓握（Week 12）**：
+    - **全场景刚体碰撞激活 + 毫秒级物理硬约束回调（`sim/w12_kitchen_physics_env.py`）**：为 `AI043_001_Blender.blend` 内全部 7 件真实周边餐椅/边柜与过道阻挡凳开启真实刚体碰撞壳（`contype=32`），并在 50 Hz 控制步实时回调精确穿模深度（mm）、家具碰撞步数与冲量（N）、周边餐椅 SDF 净空（m）与 23-DoF 力矩 RMS；同时提供 V100 `mujoco_warp` 2,048 并发 GPU 内环脚本（`train/w12_scene_residual_ppo_mjwarp.py`）；
+    - **内外双环轻量 Residual PPO-SIL（`sim/w12_bilevel_residual_ppo.py` + `sim/vlm_semantic_critic.py`，[W&B 实时记录 `0b2xsch6`](https://forge.coreweave.com/wandb/wastoon/omni-embodied-g1-hoi/runs/0b2xsch6)）**：在冻结的 50 Hz `Omni-NSM v5` 小脑上叠加严格零初始化的 6.4K 参数残差网络 `SceneResidualActorCritic`（`gSDE` 平滑探索 + PPO-SIL 精英自模仿蒸馏 + 外环 `google/siglip-base-patch16-224` + `Qwen/Qwen2.5-0.5B-Instruct` MPS / `Qwen2.5-VL` API 关键帧语义打分、防 Reward Hacking 检测与动态调权），**仅 2 轮外环迭代**即将真实白色陶瓷碗搬运的穿模深度从 **`7.03 mm → 0.00 mm（-100%）`**、家具碰撞步数从 **`23 → 0（-100%）`**、餐椅最小净空从 **`+2.7 cm → +9.9 cm`**、落点误差压至 **`5.9 cm`**、VLM 综合分从 **`6.18 → 8.75 / 10`（语义 `10.0` + 物理 `10.0`）**；
+    - **直接抓握 `AI043_001_Blender.blend` 原生静态物品（摆脱合成箱子假设）**：从原 Blender 工程 1:1 提取 3 件真实原生厨房物品——**白色陶瓷料理碗（`AM134_14_bowl_01.001`，`24.8×24.8×17.5 cm`）**、**牛皮纸袋（`AM134_38_paper_bag.001`，`20.3×22.7×33.6 cm`）**与**窄口陶瓷收纳罐（`AM134_14_container.001`，`17.4×17.4×20.8 cm`）**，同一套零穿模残差权重跨 3 件真实原生静物测试全部实现 **`0.00 mm` 穿模与 `0` 次碰撞**（`white_ceramic_bowl` `5.9 cm` + `ceramic_canister` 成功率 `0% → 100%` / `21.1 cm`），并无损烘焙为 **`10.3 MB` Blender 4.5 工程 `AI043_001_G1_Adapted_NativeObj.blend`**！
 
 ---
 
 ## 🎬 效果展示
+
+### Week 12 场景自适应零穿模闭环（Milestone 17）：物理硬约束 + VLM 外环语义 Critic 驱动 Residual PPO + 抓握真实 Blender 原生陶瓷碗
+
+![Week 12 Real Blender 4.5 EEVEE Next Hero Render: Unitree G1 Carrying Native White Ceramic Bowl Zero-Collision](assets/w12_blender_native_hero.png)
+
+![Week 12 Real Blender 4.5 EEVEE Next 6-Phase Storyboard: Native White Ceramic Bowl Adaptation](assets/w12_blender_native_eevee_filmstrip.png)
+
+![Week 12 Bi-Level Scene-Adaptive Residual PPO Convergence & 3-Object Native Generalization Dashboard](assets/w12_bilevel_convergence.png)
+
+![Week 12 Before vs After Scene-Adaptive Residual PPO Comparison](assets/w12_bilevel_before_vs_after.gif)
+
+> 📹 **Before（冻结 Omni-NSM 穿模 7.03mm / 23 撞）vs After（双环 Residual PPO 0.00mm / 0 撞）对比高清视频**：[`assets/w12_bilevel_before_vs_after.mp4`](assets/w12_bilevel_before_vs_after.mp4) ｜ 📊 **W&B 全程在线观测面板**：[`wandb/wastoon/omni-embodied-g1-hoi/runs/0b2xsch6`](https://forge.coreweave.com/wandb/wastoon/omni-embodied-g1-hoi/runs/0b2xsch6)
+
+> ⚡ **一键复现 Week 12 双环在线 Residual PPO 与 Blender 原生静物烘焙**：
+> ```bash
+> conda activate embodied-mac
+> # Mac 端运行 3 轮内外双环 Residual PPO + 外环 SigLIP/Qwen2.5 VLM Critic + W&B 在线同步 + Blender 无损烘焙
+> python sim/w12_bilevel_residual_ppo.py \
+>   --primary_object white_ceramic_bowl --outer_rounds 3 --rollouts_per_round 18 \
+>   --critic_backend siglip_qwen_mps --wandb_mode online \
+>   --export_blend ~/Downloads/AI43_001/AI043_001_G1_Adapted_NativeObj.blend
+>
+> # V100 32GB 云端运行 2,048 并发 mujoco_warp 内环高吞吐残差 PPO 适配
+> python train/w12_scene_residual_ppo_mjwarp.py --num_envs 2048 --object_key white_ceramic_bowl --outer_rounds 3
+> ```
+
+---
 
 ### Week 11 真实场景突破（Milestone 16）：真实 LLM 任务图 + `160°` 鱼眼视觉 + 真实 Blender 北欧厨房双向物理交互
 

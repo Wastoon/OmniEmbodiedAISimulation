@@ -252,20 +252,46 @@ def main() -> None:
     for c in list(t_ped.users_collection): c.objects.unlink(t_ped)
     prop_col.objects.link(t_ped); t_ped.parent = prep_root
 
-    # Interacted Solid Scandinavian Kitchen Storage Crate (exact 0.20 x 0.24 x 0.18 m matching MuJoCo rigid body!)
-    bpy.ops.mesh.primitive_cube_add(size=1.0)
-    crate_obj = bpy.context.active_object
-    crate_obj.name = "Interactive_Kitchen_Crate"
-    crate_obj.scale = (0.20, 0.24, 0.18)
-    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-    bev = crate_obj.modifiers.new("Bevel", "BEVEL")
-    bev.width = 0.008
-    bev.segments = 2
-    for c in list(crate_obj.users_collection):
-        c.objects.unlink(crate_obj)
-    prop_col.objects.link(crate_obj)
+    # Interacted Object: REAL NATIVE Blender Kitchen Object (white_ceramic_bowl / brown_paper_bag / ceramic_canister) OR solid wooden crate!
+    native_obj_key = args.get("native_object", "")
+    obj_stl_str = str(tr["object_stl"][0]) if "object_stl" in tr else ""
+    obj_stl_path = Path(obj_stl_str) if obj_stl_str else None
+
+    if native_obj_key and obj_stl_path is not None and obj_stl_path.exists():
+        crate_obj = _import_stl_obj(obj_stl_path, f"Native_{native_obj_key}", prop_col)
+        if "bowl" in native_obj_key:
+            mat_nat = _make_pbr_mat("Native_Porcelain_White", (0.94, 0.94, 0.91, 1.0), metallic=0.0, roughness=0.14)
+        elif "bag" in native_obj_key:
+            mat_nat = _make_pbr_mat("Native_Kraft_PaperBag", (0.58, 0.40, 0.22, 1.0), metallic=0.0, roughness=0.78)
+        else:
+            mat_nat = _make_pbr_mat("Native_Ceramic_Canister", (0.86, 0.88, 0.84, 1.0), metallic=0.0, roughness=0.22)
+        crate_obj.data.materials.append(mat_nat)
+    else:
+        bpy.ops.mesh.primitive_cube_add(size=1.0)
+        crate_obj = bpy.context.active_object
+        crate_obj.name = "Interactive_Kitchen_Crate"
+        crate_obj.scale = (0.20, 0.24, 0.18)
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        bev = crate_obj.modifiers.new("Bevel", "BEVEL")
+        bev.width = 0.008
+        bev.segments = 2
+        for c in list(crate_obj.users_collection):
+            c.objects.unlink(crate_obj)
+        prop_col.objects.link(crate_obj)
+        crate_obj.data.materials.append(mat_crate)
     crate_obj.rotation_mode = "QUATERNION"
-    crate_obj.data.materials.append(mat_crate)
+
+    # Optional Corridor Chair Obstacle (when baking Week 12 Bi-Level Collision-Free Scene!)
+    if args.get("include_corridor_chair", "0") == "1":
+        mat_chair = _make_pbr_mat("Corridor_Bentwood_Green", (0.12, 0.34, 0.26, 1.0), metallic=0.05, roughness=0.36)
+        bpy.ops.mesh.primitive_cube_add(size=1.0)
+        ch_seat = bpy.context.active_object
+        ch_seat.name = "Corridor_Obstacle_Stool"
+        ch_seat.scale = (0.36, 0.36, 0.44)
+        ch_seat.location = (-1.62, -0.42, 0.22)
+        ch_seat.data.materials.append(mat_chair)
+        for c in list(ch_seat.users_collection): c.objects.unlink(ch_seat)
+        prop_col.objects.link(ch_seat)
 
     # 6. Keyframe ALL 24 G1 links + Interacted Kitchen Crate at 25 FPS!
     for f_idx in range(T):
@@ -332,9 +358,16 @@ def main() -> None:
         rendered_paths.append((str(fp), f"{cap} (f={fr})"))
 
     # Also save hero full-res still (Carry frame)
+    hero_name = "w12_blender_native_hero.png" if args.get("native_object") else "w11_blender_kitchen_hero.png"
     scene.frame_set(pick_frames[2][0])
-    scene.render.filepath = str(render_dir / "w11_blender_kitchen_hero.png")
+    scene.render.filepath = str(render_dir / hero_name)
     bpy.ops.render.render(write_still=True)
+
+    # Also save placement still when native_object is baked!
+    if args.get("native_object"):
+        scene.frame_set(pick_frames[3][0])
+        scene.render.filepath = str(render_dir / "w12_blender_native_placed.png")
+        bpy.ops.render.render(write_still=True)
 
     meta = {"out_blend": str(out_blend), "size_mb": round(out_blend.stat().st_size / 1e6, 2), "frames": rendered_paths}
     (render_dir / "_blender_render_meta.json").write_text(__import__("json").dumps(meta, indent=2))

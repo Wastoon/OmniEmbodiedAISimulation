@@ -1,0 +1,331 @@
+{
+  "version": "week12_bilevel_residual_ppo_vlm_critic",
+  "primary_object": "white_ceramic_bowl",
+  "critic_backend": "SigLIP+Qwen2.5-0.5B(mps)",
+  "wandb_url": "https://forge.coreweave.com/wandb/wastoon/omni-embodied-g1-hoi/runs/0b2xsch6",
+  "rounds": [
+    {
+      "round": 0,
+      "physics": {
+        "success_rate": 1.0,
+        "survival_rate": 1.0,
+        "mean_return": -43.66,
+        "max_penetration_mm": 7.03,
+        "mean_collision_steps": 23.0,
+        "max_impulse_N": 51.7,
+        "min_chair_clearance_m": 0.027,
+        "mean_torque_rms_Nm": 7.49,
+        "mean_placement_err_cm": 8.97
+      },
+      "ppo": {
+        "ppo_pi_loss": 0.0,
+        "ppo_vf_loss": 0.0,
+        "ppo_entropy": 0.0,
+        "ppo_approx_kl": 0.0
+      },
+      "vlm_critic": {
+        "round_idx": 0,
+        "backend": "SigLIP+Qwen2.5-0.5B(mps)",
+        "latency_ms": 2438.4,
+        "semantic_completion": 9.98,
+        "physical_plausibility": 2.64,
+        "interaction_naturalness": 5.05,
+        "overall_score": 6.18,
+        "reward_hacking_detected": true,
+        "siglip_visual_scores": {
+          "visual_upright": 0.1,
+          "visual_grasp": 0.99,
+          "visual_clean_clearance": 0.1,
+          "raw_pos_carry": 0.9974,
+          "raw_neg_collision_fall": 0.5922
+        },
+        "attribution": "chair_corridor_collision: Detected 7.03 mm penetration and 23 furniture collision steps (min_clearance=+0.027 m).",
+        "recommendation": "Increase penetration/collision weights & corridor clearance margin while preserving grasp stability.",
+        "next_weights": {
+          "w_task": 3.5,
+          "w_grasp": 2.5,
+          "w_pen": 8.25,
+          "w_col": 5.6000000000000005,
+          "w_clearance": 3.75,
+          "w_tau": 0.04,
+          "w_smooth": 0.6,
+          "clearance_margin_m": 0.28
+        },
+        "converged": false
+      },
+      "weights_used": {
+        "w_task": 3.5,
+        "w_grasp": 2.5,
+        "w_pen": 5.0,
+        "w_col": 3.5,
+        "w_clearance": 2.5,
+        "w_tau": 0.04,
+        "w_smooth": 0.6,
+        "clearance_margin_m": 0.22
+      }
+    },
+    {
+      "round": 1,
+      "physics": {
+        "success_rate": 1.0,
+        "survival_rate": 1.0,
+        "mean_return": 200.27,
+        "max_penetration_mm": 2.03,
+        "mean_collision_steps": 4.0,
+        "max_impulse_N": 19.5,
+        "min_chair_clearance_m": 0.096,
+        "mean_torque_rms_Nm": 7.45,
+        "mean_placement_err_cm": 15.03
+      },
+      "ppo": {
+        "ppo_pi_loss": 0.1766,
+        "ppo_vf_loss": 77656.1547,
+        "ppo_entropy": 5.8508,
+        "ppo_approx_kl": 0.0259,
+        "sil_mse": 4e-05
+      },
+      "vlm_critic": {
+        "round_idx": 1,
+        "backend": "SigLIP+Qwen2.5-0.5B(mps)",
+        "latency_ms": 1466.5,
+        "semantic_completion": 9.82,
+        "physical_plausibility": 8.03,
+        "interaction_naturalness": 5.05,
+        "overall_score": 8.0,
+        "reward_hacking_detected": true,
+        "siglip_visual_scores": {
+          "visual_upright": 0.1,
+          "visual_grasp": 0.99,
+          "visual_clean_clearance": 0.1,
+          "raw_pos_carry": 0.9958,
+          "raw_neg_collision_fall": 0.4803
+        },
+        "attribution": "chair_corridor_collision: Detected 2.03 mm penetration and 4 furniture collision steps (min_clearance=+0.096 m).",
+        "recommendation": "Increase penetration/collision weights & corridor clearance margin while preserving grasp stability.",
+        "next_weights": {
+          "w_task": 3.5,
+          "w_grasp": 2.5,
+          "w_pen": 13.612499999999999,
+          "w_col": 8.96,
+          "w_clearance": 5.625,
+          "w_tau": 0.04,
+          "w_smooth": 0.6,
+          "clearance_margin_m": 0.34
+        },
+        "converged": false
+      },
+      "weights_used": {
+        "w_task": 3.5,
+        "w_grasp": 2.5,
+        "w_pen": 8.25,
+        "w_col": 5.6000000000000005,
+        "w_clearance": 3.75,
+        "w_tau": 0.04,
+        "w_smooth": 0.6,
+        "clearance_margin_m": 0.28
+      }
+    },
+    {
+      "round": 2,
+      "physics": {
+        "success_rate": 1.0,
+        "survival_rate": 1.0,
+        "mean_return": 56.16,
+        "max_penetration_mm": 0.0,
+        "mean_collision_steps": 0.0,
+        "max_impulse_N": 0.0,
+        "min_chair_clearance_m": 0.099,
+        "mean_torque_rms_Nm": 7.34,
+        "mean_placement_err_cm": 5.9
+      },
+      "ppo": {
+        "ppo_pi_loss": 0.1758,
+        "ppo_vf_loss": 31216.267,
+        "ppo_entropy": 5.907,
+        "ppo_approx_kl": 0.025,
+        "sil_mse": 0.00019
+      },
+      "vlm_critic": {
+        "round_idx": 2,
+        "backend": "SigLIP+Qwen2.5-0.5B(mps)",
+        "latency_ms": 1388.5,
+        "semantic_completion": 9.98,
+        "physical_plausibility": 10.0,
+        "interaction_naturalness": 5.05,
+        "overall_score": 8.75,
+        "reward_hacking_detected": true,
+        "siglip_visual_scores": {
+          "visual_upright": 0.1,
+          "visual_grasp": 0.99,
+          "visual_clean_clearance": 0.1,
+          "raw_pos_carry": 0.9955,
+          "raw_neg_collision_fall": 0.5629
+        },
+        "attribution": "torque_and_clearance_refinement: Placement succeeded but refining margin (+0.099 m) & torque (7.3 Nm).",
+        "recommendation": "Tighten torque smoothness and obstacle margin to polish naturalness.",
+        "next_weights": {
+          "w_task": 3.5,
+          "w_grasp": 2.5,
+          "w_pen": 13.612499999999999,
+          "w_col": 8.96,
+          "w_clearance": 5.625,
+          "w_tau": 0.052000000000000005,
+          "w_smooth": 0.75,
+          "clearance_margin_m": 0.34
+        },
+        "converged": false
+      },
+      "weights_used": {
+        "w_task": 3.5,
+        "w_grasp": 2.5,
+        "w_pen": 13.612499999999999,
+        "w_col": 8.96,
+        "w_clearance": 5.625,
+        "w_tau": 0.04,
+        "w_smooth": 0.6,
+        "clearance_margin_m": 0.34
+      }
+    },
+    {
+      "round": 3,
+      "physics": {
+        "success_rate": 1.0,
+        "survival_rate": 1.0,
+        "mean_return": -25.77,
+        "max_penetration_mm": 6.61,
+        "mean_collision_steps": 5.0,
+        "max_impulse_N": 49.4,
+        "min_chair_clearance_m": 0.13,
+        "mean_torque_rms_Nm": 7.34,
+        "mean_placement_err_cm": 2.16
+      },
+      "ppo": {
+        "ppo_pi_loss": 0.2089,
+        "ppo_vf_loss": 4243.5168,
+        "ppo_entropy": 5.9578,
+        "ppo_approx_kl": 0.0152,
+        "sil_mse": 0.0001
+      },
+      "vlm_critic": {
+        "round_idx": 3,
+        "backend": "SigLIP+Qwen2.5-0.5B(mps)",
+        "latency_ms": 1659.0,
+        "semantic_completion": 9.98,
+        "physical_plausibility": 4.08,
+        "interaction_naturalness": 5.05,
+        "overall_score": 6.68,
+        "reward_hacking_detected": true,
+        "siglip_visual_scores": {
+          "visual_upright": 0.1,
+          "visual_grasp": 0.99,
+          "visual_clean_clearance": 0.1,
+          "raw_pos_carry": 0.9955,
+          "raw_neg_collision_fall": 0.5397
+        },
+        "attribution": "chair_corridor_collision: Detected 6.61 mm penetration and 5 furniture collision steps (min_clearance=+0.130 m).",
+        "recommendation": "[VLM] Adjusting the weight of the task component to account for potential failures due to poor grasping performance.",
+        "next_weights": {
+          "w_task": 3.5,
+          "w_grasp": 2.5,
+          "w_pen": 18.0,
+          "w_col": 14.0,
+          "w_clearance": 8.0,
+          "w_tau": 0.052000000000000005,
+          "w_smooth": 0.75,
+          "clearance_margin_m": 0.36
+        },
+        "converged": false
+      },
+      "weights_used": {
+        "w_task": 3.5,
+        "w_grasp": 2.5,
+        "w_pen": 13.612499999999999,
+        "w_col": 8.96,
+        "w_clearance": 5.625,
+        "w_tau": 0.052000000000000005,
+        "w_smooth": 0.75,
+        "clearance_margin_m": 0.34
+      }
+    }
+  ],
+  "native_object_generalization": {
+    "white_ceramic_bowl": {
+      "blender_name": "AM134_14_bowl_01.001",
+      "size_m": [
+        0.2477,
+        0.2477,
+        0.175
+      ],
+      "before": {
+        "succeeded": true,
+        "survived": true,
+        "placement_err_cm": 8.97,
+        "max_penetration_mm": 7.03,
+        "collision_steps": 23,
+        "min_chair_clearance_m": 0.027,
+        "torque_rms_Nm": 7.49
+      },
+      "after": {
+        "succeeded": true,
+        "survived": true,
+        "placement_err_cm": 5.9,
+        "max_penetration_mm": 0.0,
+        "collision_steps": 0,
+        "min_chair_clearance_m": 0.099,
+        "torque_rms_Nm": 7.34
+      }
+    },
+    "brown_paper_bag": {
+      "blender_name": "AM134_38_paper_bag.001",
+      "size_m": [
+        0.2032,
+        0.2266,
+        0.3363
+      ],
+      "before": {
+        "succeeded": false,
+        "survived": true,
+        "placement_err_cm": 32.04,
+        "max_penetration_mm": 7.83,
+        "collision_steps": 18,
+        "min_chair_clearance_m": 0.0,
+        "torque_rms_Nm": 6.83
+      },
+      "after": {
+        "succeeded": false,
+        "survived": false,
+        "placement_err_cm": 157.74,
+        "max_penetration_mm": 0.0,
+        "collision_steps": 0,
+        "min_chair_clearance_m": 0.393,
+        "torque_rms_Nm": 8.19
+      }
+    },
+    "ceramic_canister": {
+      "blender_name": "AM134_14_container.001",
+      "size_m": [
+        0.1742,
+        0.1742,
+        0.2079
+      ],
+      "before": {
+        "succeeded": false,
+        "survived": false,
+        "placement_err_cm": 263.72,
+        "max_penetration_mm": 5.57,
+        "collision_steps": 45,
+        "min_chair_clearance_m": 0.071,
+        "torque_rms_Nm": 7.71
+      },
+      "after": {
+        "succeeded": true,
+        "survived": true,
+        "placement_err_cm": 21.05,
+        "max_penetration_mm": 0.0,
+        "collision_steps": 0,
+        "min_chair_clearance_m": 0.099,
+        "torque_rms_Nm": 7.12
+      }
+    }
+  }
+}
