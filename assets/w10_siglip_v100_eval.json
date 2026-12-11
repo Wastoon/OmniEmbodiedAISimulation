@@ -1,0 +1,210 @@
+{
+  "model": "google/siglip-base-patch16-224",
+  "num_queries": 8,
+  "grounded_ok": 8,
+  "grounding_accuracy": 1.0,
+  "mean_3d_err_cm": 9.51,
+  "mean_latency_ms": 76.1,
+  "queries": [
+    {
+      "id": 1,
+      "prompt": "红色箱子",
+      "title_en": "Red Box (ZH)",
+      "target": "box",
+      "found": true,
+      "bbox": [
+        143,
+        86,
+        177,
+        116
+      ],
+      "siglip_prob": 0.8068,
+      "est_xy": [
+        1.546,
+        -0.004
+      ],
+      "gt_xy": [
+        1.56,
+        0.0
+      ],
+      "err_3d_cm": 1.43,
+      "latency_ms": 393.5,
+      "ok": true
+    },
+    {
+      "id": 2,
+      "prompt": "red cardboard box",
+      "title_en": "Red Box (EN)",
+      "target": "box",
+      "found": true,
+      "bbox": [
+        148,
+        81,
+        181,
+        110
+      ],
+      "siglip_prob": 0.6577,
+      "est_xy": [
+        1.545,
+        -0.006
+      ],
+      "gt_xy": [
+        1.56,
+        0.0
+      ],
+      "err_3d_cm": 1.62,
+      "latency_ms": 42.2,
+      "ok": true
+    },
+    {
+      "id": 3,
+      "prompt": "红色的搬运箱",
+      "title_en": "Red Box vs Yellow Distractor",
+      "target": "box",
+      "found": true,
+      "bbox": [
+        180,
+        85,
+        221,
+        117
+      ],
+      "siglip_prob": 0.8633,
+      "est_xy": [
+        1.541,
+        -0.009
+      ],
+      "gt_xy": [
+        1.56,
+        0.0
+      ],
+      "err_3d_cm": 2.13,
+      "latency_ms": 38.7,
+      "ok": true
+    },
+    {
+      "id": 4,
+      "prompt": "yellow box on the side table",
+      "title_en": "Yellow Distractor Box",
+      "target": "dbox",
+      "found": true,
+      "bbox": [
+        125,
+        83,
+        163,
+        114
+      ],
+      "siglip_prob": 0.2354,
+      "est_xy": [
+        1.481,
+        1.022
+      ],
+      "gt_xy": [
+        1.58,
+        1.05
+      ],
+      "err_3d_cm": 10.24,
+      "latency_ms": 31.3,
+      "ok": true
+    },
+    {
+      "id": 5,
+      "prompt": "左侧绿色平台",
+      "title_en": "Left Green Platform (ZH)",
+      "target": "green_tbl",
+      "found": true,
+      "bbox": [
+        130,
+        77,
+        191,
+        90
+      ],
+      "siglip_prob": 0.1813,
+      "est_xy": [
+        2.496,
+        1.75
+      ],
+      "gt_xy": [
+        2.584,
+        1.879
+      ],
+      "err_3d_cm": 15.64,
+      "latency_ms": 27.1,
+      "ok": true
+    },
+    {
+      "id": 6,
+      "prompt": "右侧蓝色平台",
+      "title_en": "Right Blue Platform (ZH)",
+      "target": "blue_tbl",
+      "found": true,
+      "bbox": [
+        129,
+        77,
+        190,
+        90
+      ],
+      "siglip_prob": 0.3855,
+      "est_xy": [
+        2.488,
+        -1.752
+      ],
+      "gt_xy": [
+        2.584,
+        -1.879
+      ],
+      "err_3d_cm": 15.9,
+      "latency_ms": 26.7,
+      "ok": true
+    },
+    {
+      "id": 7,
+      "prompt": "the green target table on the left",
+      "title_en": "Green Table (EN)",
+      "target": "green_tbl",
+      "found": true,
+      "bbox": [
+        132,
+        78,
+        195,
+        93
+      ],
+      "siglip_prob": 0.491,
+      "est_xy": [
+        2.59,
+        1.628
+      ],
+      "gt_xy": [
+        2.68,
+        1.742
+      ],
+      "err_3d_cm": 14.49,
+      "latency_ms": 26.1,
+      "ok": true
+    },
+    {
+      "id": 8,
+      "prompt": "the blue landing platform on the right",
+      "title_en": "Blue Platform (EN)",
+      "target": "blue_tbl",
+      "found": true,
+      "bbox": [
+        125,
+        78,
+        188,
+        93
+      ],
+      "siglip_prob": 0.0013,
+      "est_xy": [
+        2.583,
+        -1.632
+      ],
+      "gt_xy": [
+        2.68,
+        -1.742
+      ],
+      "err_3d_cm": 14.66,
+      "latency_ms": 23.1,
+      "ok": true
+    }
+  ]
+}

@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**十三大核心里程碑（Week 1 ~ Week 8 全栈闭环）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**十五大核心里程碑（Week 1 ~ Week 10 全栈闭环：从单足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 自然语言交互大脑 → 零真值第一视角 RGB-D + VLM 3D 视觉定位自主搬运）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -17,13 +17,106 @@
 10. **Milestone 10 — MuJoCo Warp 4.1 原生 GPU PPO 全身 23-DoF G1 移动操作（Loco-Manipulation，Week 5 Route 2）**：给双掌挂载真实 **`1.0 kg` 物理负载（训练期 `0.6–1.4 kg` DR）**，下肢行走抗推搡同时上肢动态跟踪低位抱持 → 高胸举升 → 前伸递送三维指令；V100 `mujoco_warp` 训练达 **`117,393 sim-steps/s`**，1,024 并发 **`100.0%` 全存活（双掌 3D 误差 `1.81 cm`）**；零样本迁入 Mac MuJoCo 4.1.0，10 组盲测 **`10/10` 全存活（`1.11 cm`）**，14 秒 4 阶段编排叠加 3 次 `±40 N` 侧推 **`700/700` 全存活（包裹倾角 `0.68°`）**，V100 ↔ Mac 匹配同引擎误差 **`Δ_hand = 0.00 cm`、`Δ_vx = 1.4 mm/s`、`Δ_z = 0.20 mm`**！
 11. **Milestone 11 — AI4AnimationPy 人类动作先验工具 + 在线 AMP + 镜像对称残差类人全身移动操作（Week 6 v1 → v2）**：将 Meta FAIR [`facebookresearch/ai4animationpy`](https://github.com/facebookresearch/ai4animationpy) 封装为无头可复用动作先验工具（`motion_prior/ai4anim_g1_retargeter.py`）；在 v1 根除 `8.5 Hz` 高频哆嗦后，v2 进一步诊断并根治“双支撑偏高（75%）+ 脚掌擦地打滑 + 左右脚微瘸”四大痛点——引入 **Reference Feedforward + Residual 下肢控制 + `rsl_rl` 原生 Mirror Symmetry（镜像增强 + 对称损失）+ 足端防滑/净离地/腾空三件套 + G1 平底脚动态步频重标定（`0.88–1.18 s`）**：将 `>6 Hz` 高频抖动从 W5 基线的 `92.7%` 一举压至 **`6.8%`**、下肢 Jerk 平滑 **`5.04×`**、双支撑占比 **`74.7% → 20.7%`**、支撑脚打滑 **`0.388 → 0.061 m/s`**、左右膝对称误差降至 **`0.07°`（`63.1°/63.2°`）**、人类步态 13-DoF RMSE 降至 **`3.25°–3.81°`**、1.0 kg 双掌 3D 误差达亚厘米 **`0.73–0.82 cm`**、包裹倾角 **`0.30°–0.32°`**，V100 `1,024/1,024` 与 Mac `10/10` + 3× `±40 N` 侧推 100% 全存活且 V100 ↔ Mac 跨引擎误差 **`Δ_vx = 0.0005 m/s / Δ_tilt = 0.00° / Δ_DS = 0.0%`**！
 12. **Milestone 12 — 三源基础动作库（NVIDIA `Kimodo-G1` + Meta `AI4AnimationPy` + `HybrIK` 单目视频）+ BeyondMimic 级通用 G1 23-DoF 全身小脑 + 实时中英文自然语言控制（Week 7 v1 → v2）**：将三大前沿动作基础模型统一物理精修收口至 50 Hz 23-DoF MuJoCo Schema（`motion_library/g1_universal_motion_lib_v2.npz`，13 条基准 / 26 条含左右镜像 / `111.9 s`，全部动作首尾循环跳变 **`0.0°`** 并预计算 7 点 3D KeyBody 局部坐标）。针对 v1 动作欠准与切招扭曲五大根因，v2 引入 **7 点 3D KeyBody 监督 + 当前/未来全轨迹同步 `0.50 s` 余弦混合器 + 回合内主动高频随机切招 + 平滑软限幅正则（彻底消除 PPO `clip_actions` 熵饱和振荡）**，并在端侧集成**实时中英文自然语言解析器（`sim/nl_motion_controller.py`）与零样本新动作热加载（`--extra_clips`）**：Mac 原生 `MuJoCo 4.1.0` 全库 **13/13 条动作 `100.0%` 存活（含循环动作 2× 完整循环，较 v1 `84.6%` 补齐 `kimodo_jog` / `ai4anim_bigsteps` / `kimodo_carry_box`）**，平均 23-DoF RMSE 降至 **`5.51°`**（3D 关键部位误差 **`4.68 cm`**、`>6 Hz` 抖动仅 **`5.3%`**），**8/8 任意跨源硬切压测 `100%` 零跌倒零扭曲**（深蹲骨盆高度稳在 `0.49 m` 不再塌腰），31.5 秒**真实中文多步自然语言长指令**（`"先往前走3秒，然后向右转，停下来深蹲一次，再左手挥手打招呼，接着打两拳，最后打一段太极"` + 2× `±40 N` 侧推）**`100%` 全存活、均值 RMSE `4.78°`、支撑脚打滑 `0.068 m/s`**！
-13. **Milestone 13 — SIGGRAPH Asia 2019 神经状态机 `NSM-HOI` + `HUMOTO` 4D Mocap 真实物理双桌台自主拾取-搬运-放置（Week 8 v1 → v2 → v4 完整演进留档）**：零“假焊死”、零瞬移，在 100% 真实橡胶掌摩擦刚体物理接触下实现 Unitree G1 23-DoF 自主走近 A 桌 → 双掌夹持抬起 `0.65 kg` 自由刚体箱 → 抱箱对称转向并扛住 `±30 N` 途中侧推 → 精准轻放至 B 桌并**笔直站立 3.0 s**！完整保留 v1 基线（`sim/hoi_v1_baseline.py`）与 v2 三专家状态机尝试记录（`sim/g1_23dof_hoi_pcp_v2.py`，解决四大运动质量问题但受限于硬切与转向不对称止步 `5/10`）的同时，**Week 8 v4** 忠实落地 **SIGGRAPH Asia 2019 *Neural State Machine for Character-Scene Interactions***（`train/nsm_hoi_network.py`）：将 **48 体素柱面 3D 场景占据传感器 + 双向目标空间控制 + 门控网络 $\Omega$ + $K=8$ 权重混合专家网络 $\Theta$（$855.4\text{K}$ 参数）** 收口为**单一统一策略 `checkpoints/g1_23dof_hoi_nsm_v4_mjwarp.onnx`**（零策略硬切，Mac CPU 推理仅 `0.085 ms/步`），配合严格 Z2 左右镜像对称多模式 DAgger 蒸馏，在 Mac 原生 `MuJoCo 4.1.0` 严苛 3.0 s 站稳门禁 10 组盲测中将全链路端到端成功率从 v1 `0/10` → v2 `5/10` 一举推升至 **`8/10（80.0%）`**（**`10/10` 接近、`9/10` 抬箱、`9/10` 抱抵 B 桌、`2/2（100%）` 扛住 `±30 N` 侧推**），左右膝步态不对称度低至 **`0.47°`**、空手上肢高频抖动 **`1.45%`**（较 v1 暴降 `29.7×`）、放稳 3.0 s 站立俯仰仅 **`2.49°`**、落点均值误差 **`8.89 cm`**（`±71.6°` 极限转角误差仅 `2.2–3.9 cm`）！
+13. **Milestone 13 — SIGGRAPH Asia 2019 神经状态机 `NSM-HOI` → 统一全能神经状态机 `Omni-NSM`（Week 8 v1 → v2 → v4 → v5 完整演进留档）**：在完整保留 v1/v2/v4 全部源码与评测账本的基础上，**Week 8 v5（`Omni-NSM`，`train/omni_nsm_network.py` / `checkpoints/g1_23dof_omni_nsm_v5_mjwarp.onnx` / [W&B `omninsmv5k12upcycle`](https://forge.coreweave.com/wandb/wastoon/omni-embodied-g1-hoi/runs/omninsmv5k12upcycle)）** 通过 **MoE Upcycling** 将物理 HOI 专家组（`E0..E7`）与全动作库专家组（`E8..E11`）统一收口至**单一 $K=12$ 权重混合专家网络（`1.15M` 参数，206D 观测，零策略硬切）**：在 Mac 原生 `MuJoCo 4.1.0` 上实现 **Suite A 全库 `13/13 (100%)` 存活（均值 RMSE `5.11°`）+ `8/8 (100%)` 跨源硬切**、**Suite B `8/10 (80.0%)` 真实物理拾取-搬运-放置-3.0 s 站稳 + `2/2 (100%)` `±30 N` 侧推**（膝不对称 `0.47°`、落点误差 `8.89 cm`）、以及 **Suite C `29.30 s` 单一 ONNX 跨域连续编排 `100%` 存活**（拾箱 → 扛 `+30 N` 搬运 → 放稳站立 → 深蹲 → 挥手 → 拳击 → HybrIK 太极，全程零策略切换）！
+14. **Milestone 14 — 自然语言交互大脑（无视觉版：多步中英文指令解析 + 2D A* 避障 + 相位匹配平滑衔接 + 实时中途打断重规划，Week 9）**：在三桌台（A 源桌红箱 / B 左侧绿色平台 / C 右侧蓝色平台）真实物理房间中，基于单一 `Omni-NSM v5` 小脑搭建语言到行为树规划器（`sim/w9_nl_brain_planner.py`）、2D 占据栅格 A* 避障与 `sync_gait_phase_to_pose` 32-bin 步态库相位匹配过渡器（`sim/w9_nl_brain_sim.py`）：12 项涵盖快跑减速、视频 HybrIK 动作串接、未见英文改写、途中 `+30 N` 侧推及 **2 项实时中途改指令重规划** 的多步复合自然语言实测达到 **`11/12 (91.7%)`** 端到端自动完成率（含 `2/2` 中途打断重规划落点误差仅 `6.6 cm` / `9.9 cm`），支持 Mac `mjpython --viewer` 终端实时对话联动 3D 窗口！
+15. **Milestone 15 — 零真值第一视角 RGB-D 视觉 + 预训练 `SigLIP` 开放词表 3D 视觉定位端到端闭环（Week 10）**：彻底移除推理期物体与目标桌台真值坐标（**Zero-Oracle**），在 `g1_23dof.xml` 头部挂载主动云台 `head_rgbd_cam`（`320×240`, `fovy=68°`, `-26°` 俯角），结合多干扰物随机房间（目标红箱 + D 桌黄色干扰箱 + 随机互换颜色的绿/蓝平台）与深度反投影 + 多帧中值/EMA 滤波 + 手部运动学本体感知（`sim/w10_egocentric_vision_env.py` / `sim/w10_vlm_grounding.py` / `sim/w10_visual_hoi_sim.py`）：V100 上预训练 **`google/siglip-base-patch16-224`** 开放词表 3D 定位 8 组随机多干扰中英文指代达 **`8/8 (100.0%)`**（均值 3D 误差 **`9.51 cm`**、稳态 GPU 延迟 `23–42 ms`）；Mac 上 10 组随机零真值闭环视觉 HOI 实测达 **`8/10 (80.0%)`**（**10/10 视觉锁定红箱 `0.28 cm` 误差、10/10 锁定目标平台 `5.61 cm` 误差、最终放置均值误差 `9.89 cm`**，完全追平有真值坐标的 Week 8 v5 基线！），同步输出第一视角 RGB+BBox+Depth 与第三视角双屏高清视频！
 
 ---
 
 ## 🎬 效果展示
 
-### Week 8 物理交互里程碑（Milestone 13 · v1 → v2 → v4 完整留档）：SIGGRAPH Asia 2019 神经状态机 `NSM-HOI` + `HUMOTO` 4D Mocap 真实物理双桌台自主搬运
+### Week 10 终极闭环（Milestone 15）：零真值第一视角 RGB-D + 预训练 `SigLIP` 开放词表 3D 视觉定位自主搬运
+
+彻底摆脱物体与桌台真值（Oracle）坐标，让 Unitree G1 真正**“听懂自然语言 + 用眼睛看着环境中的物体”**在含黄色干扰箱与随机互换颜色平台的房间内自主完成 **头部主动视觉搜寻 → 开放词表 3D 定位 → 接近抓取 → 视觉对准搬运 → 精准轻放与 3.0 s 稳态站立**（全流程驱动仍运行在单一 `Omni-NSM v5` 小脑上）：
+
+- **严格零真值保证（Zero-Oracle）**：推理与规划全程严禁读取 `data.qpos[30:37]`（箱子真值位姿）与 `data.mocap_pos[table_*]`（桌台真值位姿）；源箱与目标平台完全由 `head_rgbd_cam` 渲染的原始 RGB + 深度图经针孔反投影与透视补偿重建，抱箱盲区则完全依靠 G1 自身双掌前向运动学（FK）与平滑速度滤波闭环控制。
+- **V100 预训练 `SigLIP` 开放词表 3D 定位实测（`sim/w10_siglip_v100_verify.py` → `assets/w10_siglip_v100_eval.json`）**：在 V100 上采用类别无关深度突变自底向上候选框提取（零颜色规则、零提示词泄露）+ 预训练 `google/siglip-base-patch16-224` 图文语义匹配，在 8 组中英文指代（含近邻黄色干扰箱与随机左右蓝/绿平台）上达到 **`8/8 (100.0%)`** 准确率、均值 3D 定位误差 **`9.51 cm`**（红箱 `1.4–2.1 cm`）、均值延迟 `76.1 ms`（稳态 `23–42 ms`）。
+- **Mac 10 组随机零真值端到端闭环视觉 HOI 实测（`sim/w10_visual_hoi_sim.py` → `assets/w10_visual_hoi_eval.json`）**：**`10/10 (100%)`** 锁定目标红箱（均值 3D 误差 **`0.28 cm`**，100% 拒识黄色干扰箱）、**`10/10 (100%)`** 锁定目标平台（均值 3D 误差 **`5.61 cm`**）、**`8/10 (80.0%)`** 全链路成功放稳并笔直站立 3.0 s（均值放置误差 **`9.89 cm`**，追平有真值坐标的 Week 8 v5！）。
+
+![Week 10 Zero-Oracle Egocentric RGB-D + Open-Vocab VLM 3D Grounding Dual-View Showcase](assets/w10_visual_hoi_dualview.gif)
+
+> 📹 **第一视角 RGB+BBox+Depth × 第三视角同步双屏高清视频**：[`assets/w10_visual_hoi_dualview.mp4`](assets/w10_visual_hoi_dualview.mp4)
+
+![Week 10 Zero-Oracle Dual-View 6-Frame Storyboard](assets/w10_visual_hoi_filmstrip.png)
+
+![Week 10 V100 Pretrained SigLIP Open-Vocabulary 3D Grounding 8-Scene Verification Grid](assets/w10_siglip_grounding_grid.png)
+
+![Week 10 Multi-Frame Filtered Egocentric RGB-D 3D Grounding Telemetry](assets/w10_visual_hoi_telemetry.png)
+
+| 评测维度 | 测试环境 & 视觉后端 | 视觉锁定 / 识别率 | 均值 3D 定位误差 | 端到端闭环成功率（放后 3.0 s 站稳） | 最终放置均值误差 |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **开放词表 VLM 3D 定位（8 随机多干扰场景）** | V100 EGL · `google/siglip-base-patch16-224` | **`8/8 (100.0%)`** | **`9.51 cm`**（红箱 `1.4–2.1 cm`） | —（延迟 `23–42 ms` 稳态） | — |
+| **端到端零真值视觉 HOI（10 随机房间 + 干扰箱）** | Mac MuJoCo 4.1 · `head_rgbd_cam` + `Omni-NSM v5` | **红箱 `10/10` · 平台 `10/10`** | **红箱 `0.28 cm` · 平台 `5.61 cm`** | **`8/10 (80.0%)`**（追平 Oracle 基线！） | **`9.89 cm`** |
+
+> 👁️ **macOS 一键复现 Week 10 零真值第一视角视觉闭环评测**：
+> ```bash
+> conda activate embodied-mac
+> python sim/w10_visual_hoi_sim.py --mjcf assets_robots/g1_description/g1_23dof.xml
+> ```
+
+---
+
+### Week 9 交互里程碑（Milestone 14）：自然语言交互大脑（多步规划 + 2D A* 避障 + 实时中途打断重规划）
+
+基于单一 `Omni-NSM v5` 全能小脑搭建无视觉自然语言交互大脑（`sim/w9_nl_brain_planner.py` + `sim/w9_nl_brain_sim.py`），将任意中/英文复合自然语言指令解析为行为树 `[Navigate(run/walk) → Pick → CarryTo → Place → PerformSkill(kimodo/hybrik)]`，结合 2D 占据栅格 A* 避障与 `sync_gait_phase_to_pose` 32-bin 步态相位匹配器消除跨模式切换踏空，支持任务执行期间**实时中途改指令在线重规划**：
+
+![Week 9 Natural-Language Brain + Single Omni-NSM v5 Showcase](assets/w9_nl_brain_showcase.gif)
+
+> 📹 **高清端到端视频（`"快跑到红色箱子旁边，把它搬到右侧蓝色平台上，然后停下来挥挥手"`）**：[`assets/w9_nl_brain_showcase.mp4`](assets/w9_nl_brain_showcase.mp4)
+>
+> 🗣️ **macOS 一键体验：Week 9 终端自然语言对话 + 3D 实时交互窗口（支持中途打断改指令，`mjpython`）**：
+> ```bash
+> conda activate embodied-mac
+> mjpython sim/w9_nl_brain_sim.py --mjcf assets_robots/g1_description/g1_23dof.xml --viewer
+> ```
+
+![Week 9 Natural-Language Brain 6-Frame Keyframe Storyboard](assets/w9_nl_brain_filmstrip.png)
+
+![Week 9 Top-Down 3-Zone 2D A* Room Execution Map](assets/w9_nl_brain_map.png)
+
+| Task | 自然语言指令类型（12 项多步复合实测，目标 `≥ 85%`） | 完成节点 | 落点误差 | 结果 |
+| :---: | :--- | :---: | :---: | :---: |
+| 1 | 中文快跑减速 → 搬运至右蓝平台 C → 停稳挥手 | `3/3` | `24.9 cm` | **✅** |
+| 2 | HybrIK 视频动作走两步 → A 区箱子搬去 B 区 | `2/2` | **`6.9 cm`** | **✅** |
+| 3 | 左手挥手 → 搬运至左绿平台 B → 深蹲 → 太极 | `4/4` | **`7.5 cm`** | **✅** |
+| 4 | 未见英文改写：`Sprint to the red box, haul it onto right blue, throw two punches` | `3/3` | `23.9 cm` | **✅** |
+| 5 | 未见英文改写：`Greet me with a wave, relocate to left green table, crouch once` | `3/3` | `16.3 cm` | **✅** |
+| 6 | 搬运至 C 区蓝台 → 放稳打两拳 → 挥手 | `3/3` | `22.7 cm` | **✅** |
+| 7 | 先深蹲 → 搬运至 B 区绿台 → 跳一段视频街舞 | `3/3` | `17.4 cm` | **✅** |
+| 8 | 先迈大步走 2 秒 → 搬运至右蓝台（大步长横向偏航 `63 cm` 实证边界） | `2/3` | — | ❌ |
+| 9 | 四技能连续串烧（挥手 → 深蹲 → 拳击 → 太极） | `4/4` | — | **✅** |
+| 10 | 搬运至左绿台 + **途中 `+30 N` 侧推** → 打一段太极 | `2/2` | **`7.0 cm`** | **✅** |
+| 11 | **实时中途打断重规划**：搬往 B 区途中改口改搬至 C 区蓝台并深蹲 | `2/2` | **`6.6 cm`** | **✅** |
+| 12 | **实时中途打断重规划**：打太极途中喊停并改为搬运至 B 区绿台后挥手 | `2/2` | **`9.9 cm`** | **✅** |
+| **汇总** | **12 项全自动闭环（含 `2/2` 实时中途打断重规划 + `+30 N` 抗推）** | — | — | **`11/12 (91.7%)`** |
+
+---
+
+### Week 8 终极合体（Milestone 13 · v5 `Omni-NSM` + v1/v2/v4 完整留档）：单一 $K=12$ MoE 全能神经状态机小脑
+
+为解决“物理搬运专用策略与自由动作库分离、跨技能硬切风险高”的问题，**Week 8 v5（`Omni-NSM`，`train/omni_nsm_network.py` / `train/g1_23dof_mjwarp_omni_nsm_v5_train.py` / `sim/g1_23dof_omni_nsm_v5_sim.py` / [W&B `omninsmv5k12upcycle`](https://forge.coreweave.com/wandb/wastoon/omni-embodied-g1-hoi/runs/omninsmv5k12upcycle)）** 采用 **MoE Upcycling** 将已验证的 Week 8 v4 物理 HOI 专家（`E0..E7`）与 Week 7 v2 通用动作库专家（`E8..E11`，保留精确缩放 `[0.22]*13+[0.25]*10`）融合成**单一 `1.15M` 参数 $K=12$ 权重混合专家 ONNX（`checkpoints/g1_23dof_omni_nsm_v5_mjwarp.onnx`）**，在 V100 `mujoco_warp 4.1.0`（2,048 并发，`1.97M` 步）上协同训练 `K=4` 动作库特化门控（`E8..E11 = [25.0%, 24.6%, 25.5%, 25.0%]` 均衡激活），在 Mac 原生 `MuJoCo 4.1.0` 三大套件全项通过：
+
+- **Suite A（通用动作库 + 跨源硬切）**：**`13/13 (100.0%)`** 全库存活、均值 23-DoF RMSE **`5.11°`**（甚至优于原 W7 v2 的 `5.51°`！）、**`8/8 (100.0%)`** 任意跨源硬切零跌倒！
+- **Suite B（真实物理拾取-搬运-放置 + 3.0 s 站稳）**：**`8/10 (80.0%)`** 严格通关、**`2/2 (100.0%)`** `±30 N` 侧推抗扰、左右膝不对称 **`0.47°`**、上肢高频抖动 **`1.45%`**、放后 3.0 s 俯仰 **`2.49°`**、落点误差 **`8.89 cm`**！
+- **Suite C（单模型跨域连续长链路）**：**`29.30 s` `100%` 存活**（拾箱 → 扛 `+30 N` 搬运 → 放稳 3.0 s → 走离桌台 → 深蹲 → 挥手 → 拳击 → HybrIK 太极，全程单一 ONNX 零策略切换）！
+
+![Week 8 v5 Unified Omni-NSM K=12 MoE Single-ONNX Cross-Domain Showcase](assets/g1_23dof_omni_nsm_v5_showcase.gif)
+
+> 📹 **单一 `Omni-NSM v5` 全能小脑 29.3 s 跨域高清演示视频**：[`assets/g1_23dof_omni_nsm_v5_showcase.mp4`](assets/g1_23dof_omni_nsm_v5_showcase.mp4)
+>
+> 🎮 **macOS 一键体验 `Omni-NSM v5` 单模型全能小脑（`mjpython`）**：
+> ```bash
+> conda activate embodied-mac
+> mjpython sim/g1_23dof_omni_nsm_v5_sim.py --mjcf assets_robots/g1_description/g1_23dof.xml --viewer
+> ```
+
+![Week 8 v5 Unified Omni-NSM 8-Frame Cross-Domain Storyboard](assets/g1_23dof_omni_nsm_v5_filmstrip.png)
+
+![Week 8 v5 Unified Omni-NSM K=12 MoE Gating Weights & Cross-Domain Telemetry](assets/g1_23dof_omni_nsm_v5_telemetry.png)
+
+---
+
+### Week 8 历史演进留档（v1 → v2 → v4 `NSM-HOI`）：SIGGRAPH Asia 2019 神经状态机 + `HUMOTO` 4D Mocap 真实物理双桌台自主搬运
 
 摆脱“假焊死 / 瞬移”简化假设，**Week 8** 在 `mujoco_warp 4.1.0` 与 Mac 原生 `MuJoCo 4.1.0` 中构建 **100% 真实自由刚体接触场景**（`0.65 kg`、`20×24×18 cm` 重力自由刚体箱 + 可移动源桌 A / 目标桌 B 高度 `0.72 m` + G1 双掌高摩擦橡胶掌垫与下缘托边），并完整保留了从 **v1 → v2 → v4** 的三代架构演进与实证对比（全部历史脚本、权重与评测账本均留存于仓库中）：
 
