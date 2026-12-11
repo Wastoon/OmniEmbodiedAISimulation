@@ -1,0 +1,283 @@
+{
+  "version": "week8_v5_omni_nsm_k12",
+  "suite_a_skills": {
+    "clips_survived": 13,
+    "clips_total": 13,
+    "mean_23dof_rmse_deg": 5.11,
+    "switches_survived": 8,
+    "switches_total": 8,
+    "per_clip": [
+      {
+        "clip": "ai4anim_idle",
+        "steps": 300,
+        "target_steps": 300,
+        "survived": true,
+        "mean_rmse_deg": 2.31
+      },
+      {
+        "clip": "ai4anim_walk",
+        "steps": 378,
+        "target_steps": 378,
+        "survived": true,
+        "mean_rmse_deg": 3.68
+      },
+      {
+        "clip": "ai4anim_bigsteps",
+        "steps": 322,
+        "target_steps": 322,
+        "survived": true,
+        "mean_rmse_deg": 5.37
+      },
+      {
+        "clip": "ai4anim_run",
+        "steps": 320,
+        "target_steps": 320,
+        "survived": true,
+        "mean_rmse_deg": 6.74
+      },
+      {
+        "clip": "kimodo_walk",
+        "steps": 312,
+        "target_steps": 312,
+        "survived": true,
+        "mean_rmse_deg": 4.44
+      },
+      {
+        "clip": "kimodo_jog",
+        "steps": 244,
+        "target_steps": 244,
+        "survived": true,
+        "mean_rmse_deg": 5.83
+      },
+      {
+        "clip": "kimodo_turn_left",
+        "steps": 304,
+        "target_steps": 304,
+        "survived": true,
+        "mean_rmse_deg": 4.23
+      },
+      {
+        "clip": "kimodo_squat",
+        "steps": 304,
+        "target_steps": 304,
+        "survived": true,
+        "mean_rmse_deg": 7.25
+      },
+      {
+        "clip": "kimodo_wave",
+        "steps": 279,
+        "target_steps": 279,
+        "survived": true,
+        "mean_rmse_deg": 3.73
+      },
+      {
+        "clip": "kimodo_carry_box",
+        "steps": 352,
+        "target_steps": 352,
+        "survived": true,
+        "mean_rmse_deg": 5.93
+      },
+      {
+        "clip": "kimodo_boxing",
+        "steps": 279,
+        "target_steps": 279,
+        "survived": true,
+        "mean_rmse_deg": 4.37
+      },
+      {
+        "clip": "hybrik_taiji",
+        "steps": 379,
+        "target_steps": 379,
+        "survived": true,
+        "mean_rmse_deg": 5.8
+      },
+      {
+        "clip": "hybrik_dance",
+        "steps": 379,
+        "target_steps": 379,
+        "survived": true,
+        "mean_rmse_deg": 6.77
+      }
+    ]
+  },
+  "suite_b_hoi": {
+    "s0_approach_rate": 1.0,
+    "s1_pick_lift_rate": 0.9,
+    "s2_carry_arrive_rate": 0.9,
+    "s3_full_pcp_and_3s_upright_rate": 0.8,
+    "push_30N_success_rate": 1.0,
+    "mean_s0_arm_hf_psd_pct": 1.45,
+    "mean_lr_knee_asym_deg": 0.47,
+    "mean_s2_torso_pitch_rms_deg": 4.5,
+    "mean_post3s_final_pitch_deg": 2.49,
+    "mean_post3s_min_pelvis_z_m": 0.781,
+    "mean_final_goal_xy_err_cm": 8.89,
+    "trials": [
+      {
+        "trial": 1,
+        "angle_deg": 48.7,
+        "push": false,
+        "s0": true,
+        "s1": true,
+        "s2": true,
+        "succ_3s": true,
+        "arm_psd": 1.37,
+        "pitch_rms": 4.78,
+        "post_pitch": 2.67,
+        "min_pz": 0.782,
+        "lr_asym": 0.18,
+        "err_cm": 11.57,
+        "comp_s": 12.98
+      },
+      {
+        "trial": 2,
+        "angle_deg": -48.7,
+        "push": false,
+        "s0": true,
+        "s1": true,
+        "s2": true,
+        "succ_3s": true,
+        "arm_psd": 1.55,
+        "pitch_rms": 4.46,
+        "post_pitch": 2.38,
+        "min_pz": 0.782,
+        "lr_asym": 0.13,
+        "err_cm": 11.13,
+        "comp_s": 14.04
+      },
+      {
+        "trial": 3,
+        "angle_deg": 60.2,
+        "push": false,
+        "s0": true,
+        "s1": true,
+        "s2": true,
+        "succ_3s": true,
+        "arm_psd": 1.64,
+        "pitch_rms": 4.03,
+        "post_pitch": 2.66,
+        "min_pz": 0.779,
+        "lr_asym": 1.33,
+        "err_cm": 9.64,
+        "comp_s": 11.4
+      },
+      {
+        "trial": 4,
+        "angle_deg": -60.2,
+        "push": false,
+        "s0": true,
+        "s1": true,
+        "s2": true,
+        "succ_3s": false,
+        "arm_psd": 1.77,
+        "pitch_rms": 5.08,
+        "post_pitch": 99.0,
+        "min_pz": 0.0,
+        "lr_asym": 1.53,
+        "err_cm": 31.8,
+        "comp_s": -1.0
+      },
+      {
+        "trial": 5,
+        "angle_deg": 71.6,
+        "push": false,
+        "s0": true,
+        "s1": true,
+        "s2": true,
+        "succ_3s": true,
+        "arm_psd": 1.38,
+        "pitch_rms": 4.26,
+        "post_pitch": 2.42,
+        "min_pz": 0.781,
+        "lr_asym": 0.21,
+        "err_cm": 3.94,
+        "comp_s": 11.78
+      },
+      {
+        "trial": 6,
+        "angle_deg": -71.6,
+        "push": false,
+        "s0": true,
+        "s1": true,
+        "s2": true,
+        "succ_3s": true,
+        "arm_psd": 1.56,
+        "pitch_rms": 4.42,
+        "post_pitch": 2.88,
+        "min_pz": 0.775,
+        "lr_asym": 0.18,
+        "err_cm": 2.19,
+        "comp_s": 12.1
+      },
+      {
+        "trial": 7,
+        "angle_deg": 43.0,
+        "push": false,
+        "s0": true,
+        "s1": true,
+        "s2": true,
+        "succ_3s": true,
+        "arm_psd": 1.21,
+        "pitch_rms": 4.86,
+        "post_pitch": 1.5,
+        "min_pz": 0.783,
+        "lr_asym": 0.42,
+        "err_cm": 18.48,
+        "comp_s": 15.48
+      },
+      {
+        "trial": 8,
+        "angle_deg": -43.0,
+        "push": false,
+        "s0": true,
+        "s1": false,
+        "s2": false,
+        "succ_3s": false,
+        "arm_psd": 1.1,
+        "pitch_rms": 0.0,
+        "post_pitch": 99.0,
+        "min_pz": 0.0,
+        "lr_asym": 0.39,
+        "err_cm": 131.95,
+        "comp_s": -1.0
+      },
+      {
+        "trial": 9,
+        "angle_deg": 54.4,
+        "push": true,
+        "s0": true,
+        "s1": true,
+        "s2": true,
+        "succ_3s": true,
+        "arm_psd": 1.36,
+        "pitch_rms": 4.45,
+        "post_pitch": 2.75,
+        "min_pz": 0.781,
+        "lr_asym": 0.2,
+        "err_cm": 7.25,
+        "comp_s": 12.94
+      },
+      {
+        "trial": 10,
+        "angle_deg": -54.4,
+        "push": true,
+        "s0": true,
+        "s1": true,
+        "s2": true,
+        "succ_3s": true,
+        "arm_psd": 1.54,
+        "pitch_rms": 4.16,
+        "post_pitch": 2.69,
+        "min_pz": 0.782,
+        "lr_asym": 0.14,
+        "err_cm": 6.92,
+        "comp_s": 12.96
+      }
+    ]
+  },
+  "suite_c_chain": {
+    "cross_domain_chain_survived": true,
+    "duration_s": 29.3,
+    "reached_phase": "post_taiji"
+  }
+}
