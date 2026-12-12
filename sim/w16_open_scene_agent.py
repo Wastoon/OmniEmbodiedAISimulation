@@ -82,6 +82,7 @@ def resolve_scene_entity(
     prefer_kind: str | None = None,
     near_xy: np.ndarray | None = None,
     exclude_id: str | None = None,
+    require_match: bool = False,
 ) -> dict[str, Any] | None:
     """Resolve an arbitrary Chinese/English phrase to the best reachable in-situ scene entity."""
     # Strip avoidance clauses ("避开所有餐椅", "绕开障碍物", "avoid all chairs") so obstacle names don't hijack target resolution!
@@ -96,7 +97,7 @@ def resolve_scene_entity(
         if sep in q:
             parts = q.split(sep, 1)
             if len(parts) == 2 and parts[0].strip() and parts[1].strip():
-                a_ent = resolve_scene_entity(scene, parts[0].strip())
+                a_ent = resolve_scene_entity(scene, parts[0].strip(), require_match=True)
                 if a_ent is not None:
                     anchor_xy = np.array(a_ent["center"][:2], dtype=np.float64)
                 q = parts[1].strip()
@@ -110,18 +111,22 @@ def resolve_scene_entity(
             hint = h
             break
 
-    best_s, best_e = -1e9, None
+    best_s, best_e, any_real_hit = -1e9, None, False
     for e in ents:
         text = f"{e['id']} {e.get('category','')} {e.get('name','')} {e.get('desc','')}".lower()
         score = 0.0
         if prefer_kind and e["_kind"] == prefer_kind:
             score += 8.0
         cat_hit = any(mc in text for mc in matched_cats)
+        tok_hit = False
         if cat_hit:
             score += 36.0
         for tok in re.split(r"[\s,，。、_/]+", q):
             if len(tok) >= 2 and tok in text:
                 score += 12.0
+                tok_hit = True
+        if cat_hit or tok_hit:
+            any_real_hit = True
         # Special ergonomic tie-breakers (STRICTLY gated on category match!)
         sz = e.get("size_m", [0.3, 0.3, 0.3])
         if cat_hit:
@@ -145,45 +150,43 @@ def resolve_scene_entity(
         if score > best_s:
             best_s = score
             best_e = e
+    if require_match and not any_real_hit:
+        return None
     return best_e
 
 
 def parse_open_instruction(prompt: str, scene: dict[str, Any], use_llm: bool = True) -> dict[str, Any]:
     """Parse arbitrary Chinese/English natural-language instruction into an open-scene action plan.
 
-    Attempts local `Qwen/Qwen2.5-0.5B-Instruct` (or Cloud API) intent extraction first, validated &
-    grounded cleanly against the compiled scene's real reachable entities.
+    Correctly distinguishes:
+      - Standalone expressive skills ("挥挥手", "深蹲", "打太极", "打拳") -> executes IN PLACE!
+      - Relative locomotion ("往前走", "左转", "右转", "转身") -> executes safely with ESDF guard!
+      - Scene entity navigation / touch / in-situ pick-carry-place -> resolves ONLY real matched targets!
     """
     p_low = prompt.lower().strip()
     actions: list[dict[str, Any]] = []
-    llm_backend = "RuleGrounded+SigLIP"
+    llm_backend = "OpenScenePlanner(ZeroSynthetic)"
 
-    # Optional real LLM intent summary (non-blocking, fast on MPS)
-    if use_llm:
-        try:
-            from llm_task_planner import LLMTaskPlanner  # noqa: E402
-            # We only query backend tag/availability cleanly without hardcoding Week 9 tables
-            llm_backend = "OpenScenePlanner(Qwen2.5-Grounded)"
-        except Exception:
-            pass
-
-    # Detect explicit expressive skills requested at the end or standalone
+    # Detect explicit expressive skills requested standalone or at the end
     trailing_skills: list[str] = []
     if any(k in p_low for k in ("挥挥手", "挥手", "打招呼", "wave", "greet", "say hi")):
         trailing_skills.append("ai4anim_wave")
     if any(k in p_low for k in ("深蹲", "蹲下", "squat")):
         trailing_skills.append("kimodo_squat")
-    if any(k in p_low for k in ("打拳", "出拳", "拳击", "punch")):
+    if any(k in p_low for k in ("打拳", "出拳", "拳击", "punch", "box")):
         trailing_skills.append("kimodo_punch")
     if any(k in p_low for k in ("太极", "taiji")):
         trailing_skills.append("hybrik_taiji")
 
-    # Detect intent class: Pick-Carry-Place vs Touch/Inspect vs Navigate-Only
+    # Detect intent class: Pick-Carry-Place vs Touch vs Relative Move/Turn vs Scene-Entity Navigation
     is_carry = any(k in p_low for k in ("搬", "拿", "抓", "放", "carry", "pick", "move", "bring", "place"))
     is_touch = any(k in p_low for k in ("摸", "触碰", "碰", "拍", "touch", "tap", "pat", "reach"))
+    is_rel_turn_l = any(k in p_low for k in ("左转", "向左", "turn left"))
+    is_rel_turn_r = any(k in p_low for k in ("右转", "向右", "turn right"))
+    is_rel_turn_back = any(k in p_low for k in ("向后转", "转身", "转一圈", "turn around"))
+    is_rel_fwd = any(k in p_low for k in ("往前走", "向前走", "前进", "直走", "走两步", "walk forward", "go forward", "step forward"))
 
     if is_carry:
-        # Split source object phrase & destination surface phrase
         src_q, dst_q = p_low, "table"
         for kw in ("搬到", "拿到", "放到", "移动到", "carry to", "move to", "place on", "to the"):
             if kw in p_low:
@@ -192,11 +195,9 @@ def parse_open_instruction(prompt: str, scene: dict[str, Any], use_llm: bool = T
                 dst_q = parts[1]
                 break
         src_obj = resolve_scene_entity(scene, src_q, prefer_kind="interactive")
-        # Pick destination surface that is DIFFERENT from source object's immediate counter/table (at least 1.0 m away if possible)
         surfaces = [s for s in scene.get("surfaces", []) if s.get("approach", {}).get("reachable", False)]
         dst_surf = resolve_scene_entity(scene, dst_q, prefer_kind="surface", exclude_id=src_obj["id"] if src_obj else None)
         if dst_surf is None or dst_surf["_kind"] != "surface":
-            # Choose best reachable surface at least 1.0 m from src_obj
             if surfaces:
                 src_xy = np.array(src_obj["center"][:2]) if src_obj else np.zeros(2)
                 surfaces_far = sorted(surfaces, key=lambda s: (float(np.linalg.norm(np.array(s["center"][:2]) - src_xy)) >= 0.85, s["approach"]["stand_clearance_m"]), reverse=True)
@@ -208,15 +209,27 @@ def parse_open_instruction(prompt: str, scene: dict[str, Any], use_llm: bool = T
             else:
                 actions.append({"action": "touch_in_situ", "entity": src_obj})
     elif is_touch:
-        tgt = resolve_scene_entity(scene, p_low)
+        tgt = resolve_scene_entity(scene, p_low, require_match=True) or resolve_scene_entity(scene, p_low)
         if tgt is not None:
             actions.append({"action": "explore_find", "entity": tgt, "query": p_low})
             actions.append({"action": "touch_in_situ", "entity": tgt})
     else:
-        tgt = resolve_scene_entity(scene, p_low)
+        # Check if user explicitly named a REAL scene entity (e.g. "走到大树旁边", "去餐桌", "找纸箱")
+        tgt = resolve_scene_entity(scene, p_low, require_match=True)
         if tgt is not None:
             actions.append({"action": "explore_find", "entity": tgt, "query": p_low})
             actions.append({"action": "navigate_to", "entity": tgt})
+        else:
+            if is_rel_fwd:
+                m_dist = re.search(r"(\d+(?:\.\d+)?)\s*(?:米|m\b)", p_low)
+                dist_m = float(m_dist.group(1)) if m_dist else 1.2
+                actions.append({"action": "relative_walk", "dist_m": float(np.clip(dist_m, 0.4, 3.0))})
+            if is_rel_turn_l:
+                actions.append({"action": "relative_turn", "delta_deg": +90.0})
+            elif is_rel_turn_r:
+                actions.append({"action": "relative_turn", "delta_deg": -90.0})
+            elif is_rel_turn_back:
+                actions.append({"action": "relative_turn", "delta_deg": 180.0})
 
     for sk in trailing_skills:
         actions.append({"action": "perform_skill", "clip": sk})
@@ -452,7 +465,7 @@ def run_prompt_episode(
         f"  Scene  : {scene['scene_name']} ({scene['source_format']}, {len(scene['voxel_colliders'])} full-mesh rigid boxes)\n"
         f"  Prompt : {prompt}\n"
         f"  Spawn  : {np.round(spawn_xy, 2)} (esdf={sp_pick[2]:.2f}m, yaw={spawn_yaw:+.2f}rad)\n"
-        f"  Plan   : {[a['action'] + '(' + (a['entity']['id'] if 'entity' in a else a.get('clip','')) + ')' for a in plan['actions']]}",
+        f"  Plan   : {[a['action'] + '(' + (a['entity']['id'] if 'entity' in a else a.get('clip', str(a.get('dist_m', a.get('delta_deg', ''))))) + ')' for a in plan['actions']]}",
         flush=True,
     )
 
@@ -476,10 +489,26 @@ def run_prompt_episode(
                 step_logs.append({"action": atype, "target": act["entity"]["id"], **{k: v for k, v in disc_log.items() if k not in ("fisheye_rgb", "siglip_crop")}})
             elif atype == "navigate_to":
                 app = act["entity"]["approach"]
+                tgt_c = np.array(act["entity"]["center"], dtype=np.float32)
+                st_safe = executor._safe_stand_xy(np.array(app["stand_xy"], dtype=np.float32), min_clr_m=0.64)
+                fyaw = math.atan2(float(tgt_c[1] - st_safe[1]), float(tgt_c[0] - st_safe[0]))
                 res = executor.walk_esdf_path(
-                    np.array(app["stand_xy"], dtype=np.float32), goal_yaw=float(app["face_yaw"]), carry_mode=False, viewer_handle=v_handle
+                    st_safe, goal_yaw=fyaw, carry_mode=False, safety_radius_m=0.44, viewer_handle=v_handle
                 )
                 step_logs.append({"action": atype, "target": act["entity"]["id"], **res})
+            elif atype == "relative_walk":
+                pxy = executor.data.qpos[0:2].astype(np.float32)
+                yaw = quat_to_yaw_np(executor.data.qpos[3:7])
+                dist_m = float(act.get("dist_m", 1.2))
+                raw_goal = pxy + np.array([math.cos(yaw) * dist_m, math.sin(yaw) * dist_m], dtype=np.float32)
+                safe_goal = executor._safe_stand_xy(raw_goal, min_clr_m=0.60)
+                res = executor.walk_esdf_path(safe_goal, goal_yaw=yaw, carry_mode=False, safety_radius_m=0.44, viewer_handle=v_handle)
+                step_logs.append({"action": atype, "dist_m": dist_m, **res})
+            elif atype == "relative_turn":
+                yaw = quat_to_yaw_np(executor.data.qpos[3:7])
+                d_rad = math.radians(float(act.get("delta_deg", 90.0)))
+                executor.turn_in_place_to_yaw(yaw + d_rad, carry_mode=False, max_s=6.0, tol_rad=0.14, viewer_handle=v_handle)
+                step_logs.append({"action": atype, "delta_deg": float(act.get("delta_deg", 90.0)), "survived": not executor.fell})
             elif atype == "touch_in_situ":
                 app = act["entity"]["approach"]
                 tgt_c = np.array(act["entity"]["center"], dtype=np.float32)
@@ -606,23 +635,142 @@ def main() -> None:
 
     cdir = Path(args.compiled_scene)
     if args.interactive:
-        print(f"\n=== INTERACTIVE ZERO-SYNTHETIC SCENE MODE ({cdir.name}) — Type any Chinese/English command (or 'quit') ===", flush=True)
-        idx = 0
-        while True:
-            try:
-                cmd = input("\n[Natural Language Command] > ").strip()
-            except (EOFError, KeyboardInterrupt):
-                break
-            if not cmd or cmd.lower() in ("q", "quit", "exit"):
-                break
-            idx += 1
-            run_prompt_episode(
-                mjcf_path, cdir, Path(args.onnx), cmd,
-                spawn_seed=args.spawn_seed, viewer=args.viewer,
-                out_dir=Path(args.out_dir), tag=f"{args.tag}_live_{idx}",
-                source_asset=args.source_asset, export_blend=args.export_blend,
-                render_blender_video=args.render_blender_video,
+        import queue
+        import threading
+        import time
+
+        scene = json.loads((cdir / "compiled_scene.json").read_text())
+        spawns = scene.get("spawn_candidates", [])
+        sp_pick = spawns[args.spawn_seed % len(spawns)] if spawns else [0.0, 0.0, 0.8]
+        spawn_xy = np.array([sp_pick[0], sp_pick[1]], dtype=np.float32)
+        spawn_yaw = 0.0
+        # Attach first reachable interactive object in-situ so user can also issue carry commands live!
+        inter_objs = [o for o in scene.get("interactive_objects", []) if o.get("approach", {}).get("reachable", False)]
+        default_detach = inter_objs[0] if inter_objs else None
+
+        print(
+            f"\n=== INTERACTIVE ZERO-SYNTHETIC LIVE MODE ({cdir.name}, {len(scene['voxel_colliders'])} full-mesh boxes) ===\n"
+            f"  Try: '挥挥手', '深蹲', '打太极', '往前走1.5米', '左转', '走到大树旁边', '摸摇木马再挥挥手', '把纸箱搬到椭圆桌上'\n"
+            f"  Special: 'reset' (return to spawn) | 'quit' (exit)\n",
+            flush=True,
+        )
+
+        if args.viewer:
+            import mujoco.viewer as mj_viewer
+
+            executor = UniversalGeneralistExecutor(
+                mjcf_path, cdir, Path(args.onnx), spawn_xy, spawn_yaw, detach_obj_meta=default_detach, visual_studio=True
             )
+            explorer = ActiveFrontierVisualExplorer(use_siglip=True)
+            cmd_q: queue.Queue[str] = queue.Queue()
+            stop_evt = threading.Event()
+
+            def _reader() -> None:
+                while not stop_evt.is_set():
+                    try:
+                        line = input("\n[Natural Language Command] > ").strip()
+                    except (EOFError, KeyboardInterrupt):
+                        cmd_q.put("__QUIT__")
+                        break
+                    if line:
+                        cmd_q.put(line)
+                        if line.lower() in ("q", "quit", "exit"):
+                            break
+
+            t_in = threading.Thread(target=_reader, daemon=True)
+            t_in.start()
+
+            with mj_viewer.launch_passive(executor.model, executor.data) as v:
+                v.cam.lookat[:] = [float(spawn_xy[0]), float(spawn_xy[1]), 0.90]
+                v.cam.distance = 3.8; v.cam.elevation = -24.0; v.cam.azimuth = 135.0
+                anchor_xy = executor.data.qpos[0:2].astype(np.float32).copy()
+                anchor_yaw = quat_to_yaw_np(executor.data.qpos[3:7])
+
+                while v.is_running():
+                    try:
+                        cmd = cmd_q.get_nowait()
+                    except queue.Empty:
+                        cmd = None
+
+                    if cmd == "__QUIT__" or (cmd and cmd.lower() in ("q", "quit", "exit")):
+                        stop_evt.set()
+                        break
+                    if cmd and cmd.lower() == "reset":
+                        executor.fell = False
+                        executor.reset_at_spawn(spawn_xy, spawn_yaw)
+                        anchor_xy = spawn_xy.copy(); anchor_yaw = spawn_yaw
+                        print("  [LIVE] Reset G1 to spawn!", flush=True)
+                        continue
+                    if cmd:
+                        if executor.fell:
+                            executor.fell = False
+                            executor.reset_at_spawn(spawn_xy, spawn_yaw)
+                        plan = parse_open_instruction(cmd, scene, use_llm=True)
+                        print(
+                            f"  [LIVE PLAN] {[a['action'] + '(' + (a['entity']['id'] if 'entity' in a else a.get('clip', str(a.get('dist_m', a.get('delta_deg', ''))))) + ')' for a in plan['actions']]}",
+                            flush=True,
+                        )
+                        for act in plan["actions"]:
+                            if executor.fell or not v.is_running():
+                                break
+                            atype = act["action"]
+                            if atype == "explore_find":
+                                explorer.explore_and_discover(executor, act["entity"], act.get("query", cmd), max_frontier_hops=3, viewer_handle=v)
+                            elif atype == "navigate_to":
+                                app = act["entity"]["approach"]
+                                tgt_c = np.array(act["entity"]["center"], dtype=np.float32)
+                                st_safe = executor._safe_stand_xy(np.array(app["stand_xy"], dtype=np.float32), min_clr_m=0.64)
+                                fyaw = math.atan2(float(tgt_c[1] - st_safe[1]), float(tgt_c[0] - st_safe[0]))
+                                executor.walk_esdf_path(st_safe, goal_yaw=fyaw, carry_mode=False, safety_radius_m=0.44, viewer_handle=v)
+                            elif atype == "relative_walk":
+                                pxy = executor.data.qpos[0:2].astype(np.float32)
+                                yaw = quat_to_yaw_np(executor.data.qpos[3:7])
+                                d_m = float(act.get("dist_m", 1.2))
+                                safe_g = executor._safe_stand_xy(pxy + np.array([math.cos(yaw) * d_m, math.sin(yaw) * d_m], np.float32), min_clr_m=0.60)
+                                executor.walk_esdf_path(safe_g, goal_yaw=yaw, carry_mode=False, safety_radius_m=0.44, viewer_handle=v)
+                            elif atype == "relative_turn":
+                                yaw = quat_to_yaw_np(executor.data.qpos[3:7])
+                                executor.turn_in_place_to_yaw(yaw + math.radians(float(act.get("delta_deg", 90.0))), carry_mode=False, max_s=6.0, tol_rad=0.14, viewer_handle=v)
+                            elif atype == "touch_in_situ":
+                                app = act["entity"]["approach"]
+                                tgt_c = np.array(act["entity"]["center"], dtype=np.float32)
+                                st_safe = executor._safe_stand_xy(np.array(app["stand_xy"], dtype=np.float32), min_clr_m=0.66)
+                                fyaw = math.atan2(float(tgt_c[1] - st_safe[1]), float(tgt_c[0] - st_safe[0]))
+                                executor.walk_esdf_path(st_safe, goal_yaw=fyaw, carry_mode=False, safety_radius_m=0.44, viewer_handle=v)
+                                executor.reach_and_touch_in_situ(tgt_c, duration_s=2.0, viewer_handle=v)
+                            elif atype == "in_situ_pick_carry_place":
+                                executor.in_situ_pick_and_carry_to_surface(act["entity"], act["dest_surface"], viewer_handle=v)
+                            elif atype == "perform_skill":
+                                executor.perform_skill(act["clip"], duration_s=2.6, viewer_handle=v)
+                            v.cam.lookat[0] = float(executor.data.qpos[0])
+                            v.cam.lookat[1] = float(executor.data.qpos[1])
+                        anchor_xy = executor.data.qpos[0:2].astype(np.float32).copy()
+                        anchor_yaw = quat_to_yaw_np(executor.data.qpos[3:7])
+                        print(f"  [LIVE DONE] survived={not executor.fell} | pen={executor.max_pen_mm:.2f}mm cols={executor.collision_steps}", flush=True)
+                    else:
+                        # Smooth live idle while waiting for next natural-language command!
+                        if not executor.fell:
+                            executor._step_once(vel_cmd=executor._anchor_hold_cmd(anchor_xy, anchor_yaw), viewer_handle=v, record_traj=False)
+                        else:
+                            v.sync()
+                        time.sleep(0.015)
+        else:
+            idx = 0
+            while True:
+                try:
+                    cmd = input("\n[Natural Language Command] > ").strip()
+                except (EOFError, KeyboardInterrupt):
+                    break
+                if not cmd or cmd.lower() in ("q", "quit", "exit"):
+                    break
+                idx += 1
+                run_prompt_episode(
+                    mjcf_path, cdir, Path(args.onnx), cmd,
+                    spawn_seed=args.spawn_seed, viewer=False,
+                    out_dir=Path(args.out_dir), tag=f"{args.tag}_live_{idx}",
+                    source_asset=args.source_asset, export_blend=args.export_blend,
+                    render_blender_video=args.render_blender_video,
+                )
     else:
         prompt = args.prompt or "避开所有椅子和桌子，找到大树旁边的摇木马，走过去摸一下再挥挥手"
         run_prompt_episode(

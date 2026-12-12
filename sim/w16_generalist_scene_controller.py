@@ -99,6 +99,7 @@ def build_fullmesh_mujoco_scene(
 
     # Compiled room visual meshes (100% untouched original scene!)
     vmeshes = compiled.get("visual_meshes", {})
+    loaded_vis_meshes = 0
     for key, rgba in [("room_shell", [0.91, 0.90, 0.88, 1.0]), ("room_furniture", [0.76, 0.71, 0.64, 1.0])]:
         rel = vmeshes.get(key)
         if rel and (cdir / rel).exists():
@@ -106,6 +107,15 @@ def build_fullmesh_mujoco_scene(
             mg = spec.worldbody.add_geom(); mg.name = f"vis_{key}_geom"
             mg.type = mujoco.mjtGeom.mjGEOM_MESH; mg.meshname = f"vis_{key}"
             mg.contype = 0; mg.conaffinity = 0; mg.rgba = rgba
+            loaded_vis_meshes += 1
+    show_vcol_fallback = (loaded_vis_meshes == 0)
+    if show_vcol_fallback:
+        print(
+            f"  [Scene Visual] Local STL meshes not found in {cdir.name}/ -> rendering all "
+            f"{len(compiled.get('voxel_colliders', []))} full-scene 3D voxel geometry blocks visibly! "
+            f"(Run universal_scene_compiler.py once to also attach high-res STL meshes.)",
+            flush=True,
+        )
 
     # FULL-SCENE MERGED VOXEL COLLIDERS (`contype=32` — EVERY wall, fence, chair, table, tree!)
     vcols = compiled.get("voxel_colliders", [])
@@ -140,7 +150,12 @@ def build_fullmesh_mujoco_scene(
         cg.contype = 32
         cg.conaffinity = 14  # collides with robot legs/torso/hands AND dynamic objects!
         cg.friction = [0.85, 0.01, 0.001]
-        cg.rgba = [0.9, 0.2, 0.2, 0.0]  # invisible physical hull aligned to real mesh!
+        if show_vcol_fallback:
+            # Architectural walls/columns (tall) in warm stone; furniture/tables/chairs in warm wood!
+            top_z = float(c[2] + h[2])
+            cg.rgba = [0.82, 0.80, 0.77, 0.92] if top_z > 1.25 else [0.68, 0.60, 0.50, 0.95]
+        else:
+            cg.rgba = [0.9, 0.2, 0.2, 0.0]  # invisible physical hull aligned to real STL mesh!
         added_vcols += 1
 
     # Add dummy parked `carry_box` OR real IN-SITU detached native object at its TRUE original 3D coordinates!
