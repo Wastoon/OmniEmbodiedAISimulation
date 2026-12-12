@@ -1,0 +1,48 @@
+{
+  "onnx": "checkpoints/g1_23dof_w14_generalist_mjwarp.onnx",
+  "omni_backbone": "checkpoints/g1_23dof_omni_nsm_v5_mjwarp.onnx",
+  "mean_zero_shot_sim2sim_sr": 0.4062,
+  "mean_survival_rate": 0.3438,
+  "primitives": {
+    "p0_tall_bag": {
+      "name": "P0: Tall 33.6cm Paper Bag Carry",
+      "trials": 8,
+      "zero_shot_sim2sim_success_rate": 0.0,
+      "survival_rate": 0.0,
+      "mean_max_pen_mm": 0.0,
+      "mean_min_goal_dist_m": 0.561,
+      "mean_max_lift_cm": 18.66,
+      "mean_max_push_cm": 46.1
+    },
+    "p1_narrow_cup": {
+      "name": "P1: Narrow 10cm Cup Pinch & Lift",
+      "trials": 8,
+      "zero_shot_sim2sim_success_rate": 1.0,
+      "survival_rate": 0.0,
+      "mean_max_pen_mm": 0.0,
+      "mean_min_goal_dist_m": 0.007,
+      "mean_max_lift_cm": 26.45,
+      "mean_max_push_cm": 61.92
+    },
+    "p2_furn_push": {
+      "name": "P2: 3.8kg Dining Chair Upright Push",
+      "trials": 8,
+      "zero_shot_sim2sim_success_rate": 0.0,
+      "survival_rate": 0.75,
+      "mean_max_pen_mm": 0.0,
+      "mean_min_goal_dist_m": 0.408,
+      "mean_max_lift_cm": 3.84,
+      "mean_max_push_cm": 17.92
+    },
+    "p3_esdf_carry": {
+      "name": "P3: 24cm Bowl ESDF Obstacle Carry",
+      "trials": 8,
+      "zero_shot_sim2sim_success_rate": 0.625,
+      "survival_rate": 0.625,
+      "mean_max_pen_mm": 23.23,
+      "mean_min_goal_dist_m": 0.35,
+      "mean_max_lift_cm": 19.91,
+      "mean_max_push_cm": 62.12
+    }
+  }
+}

@@ -1,0 +1,1812 @@
+{
+  "schema_version": "universal_scene_v1",
+  "scene_name": "usd_3fo4_studio",
+  "source_file": "world.usda",
+  "source_format": "usd",
+  "floor_z_original": 0.0,
+  "room_bounds_xy": {
+    "min": [
+      -1.451,
+      -8.738
+    ],
+    "max": [
+      7.769,
+      3.742
+    ]
+  },
+  "esdf": {
+    "file": "esdf_2d.npz",
+    "origin_xy": [
+      -1.4505,
+      -8.7375
+    ],
+    "res_m": 0.05,
+    "nx": 186,
+    "ny": 251,
+    "walkable_area_m2": 33.17
+  },
+  "visual_meshes": {
+    "room_shell": "room_shell.stl",
+    "room_furniture": "room_furniture.stl",
+    "arch_triangles": 179857,
+    "furniture_triangles": 66908
+  },
+  "spawn_candidates": [
+    [
+      5.549,
+      -5.988,
+      2.018
+    ],
+    [
+      4.799,
+      -6.238,
+      1.811
+    ],
+    [
+      5.799,
+      -4.988,
+      1.8
+    ],
+    [
+      5.799,
+      -3.488,
+      1.75
+    ],
+    [
+      5.799,
+      -4.238,
+      1.75
+    ],
+    [
+      4.049,
+      -6.488,
+      1.65
+    ],
+    [
+      6.049,
+      -1.738,
+      1.55
+    ],
+    [
+      6.049,
+      -2.488,
+      1.55
+    ],
+    [
+      6.049,
+      -6.488,
+      1.55
+    ],
+    [
+      6.049,
+      -0.988,
+      1.5
+    ],
+    [
+      5.299,
+      -6.738,
+      1.4
+    ],
+    [
+      5.049,
+      -5.488,
+      1.311
+    ],
+    [
+      6.299,
+      0.012,
+      1.3
+    ],
+    [
+      6.299,
+      -5.488,
+      1.3
+    ],
+    [
+      6.299,
+      1.762,
+      1.241
+    ],
+    [
+      6.299,
+      1.012,
+      1.2
+    ],
+    [
+      3.549,
+      -5.988,
+      1.2
+    ],
+    [
+      6.299,
+      -7.238,
+      1.169
+    ],
+    [
+      4.549,
+      -6.988,
+      1.15
+    ],
+    [
+      3.549,
+      -6.988,
+      1.15
+    ],
+    [
+      4.299,
+      -5.738,
+      1.104
+    ],
+    [
+      6.549,
+      2.512,
+      1.05
+    ],
+    [
+      6.549,
+      -2.988,
+      1.05
+    ],
+    [
+      6.549,
+      -3.738,
+      1.05
+    ]
+  ],
+  "surfaces": [
+    {
+      "id": "cabinet_actor_0000_007",
+      "category": "Cabinet",
+      "name": "Cabinet_Actor_0000.007",
+      "center": [
+        -0.9437,
+        -1.3762,
+        0.3567
+      ],
+      "half_size": [
+        0.175,
+        0.5484,
+        0.375
+      ],
+      "size_m": [
+        0.35,
+        1.0969,
+        0.75
+      ],
+      "top_z": 0.7317,
+      "area_m2": 0.384,
+      "approach": {
+        "stand_xy": [
+          -0.953,
+          -2.445
+        ],
+        "face_yaw": 1.5708,
+        "edge_spot_xy": [
+          -0.953,
+          -1.785
+        ],
+        "stand_clearance_m": 0.3
+      }
+    },
+    {
+      "id": "table_actor_0002_003",
+      "category": "Table",
+      "name": "Table_Actor_0002.003",
+      "center": [
+        4.2907,
+        0.9504,
+        0.25
+      ],
+      "half_size": [
+        0.3631,
+        0.8507,
+        0.25
+      ],
+      "size_m": [
+        0.7263,
+        1.7014,
+        0.5
+      ],
+      "top_z": 0.5,
+      "area_m2": 1.236,
+      "approach": {
+        "stand_xy": [
+          4.291,
+          -0.42
+        ],
+        "face_yaw": 1.5708,
+        "edge_spot_xy": [
+          4.291,
+          0.24
+        ],
+        "stand_clearance_m": 0.5
+      }
+    },
+    {
+      "id": "table_actor_0000_001",
+      "category": "Table",
+      "name": "Table_Actor_0000.001",
+      "center": [
+        3.6444,
+        -1.6851,
+        0.2475
+      ],
+      "half_size": [
+        0.5448,
+        0.5513,
+        0.2475
+      ],
+      "size_m": [
+        1.0896,
+        1.1026,
+        0.495
+      ],
+      "top_z": 0.495,
+      "area_m2": 1.201,
+      "approach": {
+        "stand_xy": [
+          4.709,
+          -1.685
+        ],
+        "face_yaw": 3.1416,
+        "edge_spot_xy": [
+          4.049,
+          -1.685
+        ],
+        "stand_clearance_m": 0.262
+      }
+    },
+    {
+      "id": "table_actor_0005_003",
+      "category": "Table",
+      "name": "Table_Actor_0005.003",
+      "center": [
+        0.3535,
+        2.4611,
+        0.225
+      ],
+      "half_size": [
+        0.365,
+        0.365,
+        0.225
+      ],
+      "size_m": [
+        0.73,
+        0.73,
+        0.45
+      ],
+      "top_z": 0.45,
+      "area_m2": 0.533,
+      "approach": {
+        "stand_xy": [
+          -0.532,
+          2.328
+        ],
+        "face_yaw": 0.0,
+        "edge_spot_xy": [
+          0.129,
+          2.328
+        ],
+        "stand_clearance_m": 0.271
+      }
+    },
+    {
+      "id": "table_actor_0003_013",
+      "category": "Table",
+      "name": "Table_Actor_0003.013",
+      "center": [
+        2.1744,
+        0.5657,
+        0.225
+      ],
+      "half_size": [
+        0.365,
+        0.365,
+        0.225
+      ],
+      "size_m": [
+        0.73,
+        0.73,
+        0.45
+      ],
+      "top_z": 0.45,
+      "area_m2": 0.533,
+      "approach": {
+        "stand_xy": [
+          2.246,
+          -0.319
+        ],
+        "face_yaw": 1.5708,
+        "edge_spot_xy": [
+          2.246,
+          0.341
+        ],
+        "stand_clearance_m": 0.212
+      }
+    },
+    {
+      "id": "table_actor_0007_002",
+      "category": "Table",
+      "name": "Table_Actor_0007.002",
+      "center": [
+        1.0926,
+        -1.7123,
+        0.2475
+      ],
+      "half_size": [
+        0.5448,
+        0.5513,
+        0.2475
+      ],
+      "size_m": [
+        1.0896,
+        1.1026,
+        0.495
+      ],
+      "top_z": 0.495,
+      "area_m2": 1.201,
+      "approach": {
+        "stand_xy": [
+          0.842,
+          -2.784
+        ],
+        "face_yaw": 1.5708,
+        "edge_spot_xy": [
+          0.842,
+          -2.124
+        ],
+        "stand_clearance_m": 0.141
+      }
+    },
+    {
+      "id": "table_actor_0006_001",
+      "category": "Table",
+      "name": "Table_Actor_0006.001",
+      "center": [
+        0.3683,
+        0.6952,
+        0.225
+      ],
+      "half_size": [
+        0.365,
+        0.365,
+        0.225
+      ],
+      "size_m": [
+        0.73,
+        0.73,
+        0.45
+      ],
+      "top_z": 0.45,
+      "area_m2": 0.533,
+      "approach": {
+        "stand_xy": [
+          1.253,
+          0.562
+        ],
+        "face_yaw": 3.1416,
+        "edge_spot_xy": [
+          0.593,
+          0.562
+        ],
+        "stand_clearance_m": 0.2
+      }
+    },
+    {
+      "id": "table_actor_0004_011",
+      "category": "Table",
+      "name": "Table_Actor_0004.011",
+      "center": [
+        2.1342,
+        2.4464,
+        0.225
+      ],
+      "half_size": [
+        0.365,
+        0.365,
+        0.225
+      ],
+      "size_m": [
+        0.73,
+        0.73,
+        0.45
+      ],
+      "top_z": 0.45,
+      "area_m2": 0.533,
+      "approach": {
+        "stand_xy": [
+          1.249,
+          2.446
+        ],
+        "face_yaw": 0.0,
+        "edge_spot_xy": [
+          1.909,
+          2.446
+        ],
+        "stand_clearance_m": 0.191
+      }
+    },
+    {
+      "id": "table_actor_0001_017",
+      "category": "Table",
+      "name": "Table_Actor_0001.017",
+      "center": [
+        4.2907,
+        2.6518,
+        0.25
+      ],
+      "half_size": [
+        0.3631,
+        0.8507,
+        0.25
+      ],
+      "size_m": [
+        0.7263,
+        1.7014,
+        0.5
+      ],
+      "top_z": 0.5,
+      "area_m2": 1.236,
+      "approach": {
+        "stand_xy": [
+          5.174,
+          2.203
+        ],
+        "face_yaw": 3.1416,
+        "edge_spot_xy": [
+          4.514,
+          2.203
+        ],
+        "stand_clearance_m": 0.05
+      }
+    }
+  ],
+  "furniture_obstacles": [
+    {
+      "id": "bed_actor_0004_014",
+      "category": "Bed",
+      "name": "Bed_Actor_0004.014",
+      "center": [
+        -0.8091,
+        -3.8706,
+        0.0999
+      ],
+      "half_size": [
+        0.3765,
+        0.862,
+        0.0999
+      ],
+      "z_min": -0.0,
+      "z_max": 0.1998
+    },
+    {
+      "id": "cabinet_actor_0001_019",
+      "category": "Cabinet",
+      "name": "Cabinet_Actor_0001.019",
+      "center": [
+        3.8796,
+        -8.3225,
+        0.6015
+      ],
+      "half_size": [
+        0.575,
+        0.15,
+        0.6015
+      ],
+      "z_min": 0.0,
+      "z_max": 1.2029
+    },
+    {
+      "id": "bed_actor_0003_015",
+      "category": "Bed",
+      "name": "Bed_Actor_0003.015",
+      "center": [
+        -0.8091,
+        -3.8706,
+        0.2507
+      ],
+      "half_size": [
+        0.3765,
+        0.862,
+        0.0999
+      ],
+      "z_min": 0.1508,
+      "z_max": 0.3505
+    },
+    {
+      "id": "cabinet_actor_0002_017",
+      "category": "Cabinet",
+      "name": "Cabinet_Actor_0002.017",
+      "center": [
+        0.8696,
+        -8.2928,
+        1.25
+      ],
+      "half_size": [
+        2.0519,
+        0.1688,
+        1.25
+      ],
+      "z_min": 0.0,
+      "z_max": 2.5
+    },
+    {
+      "id": "bed_actor_0002_007",
+      "category": "Bed",
+      "name": "Bed_Actor_0002.007",
+      "center": [
+        -0.8091,
+        -3.8706,
+        0.4014
+      ],
+      "half_size": [
+        0.3765,
+        0.862,
+        0.0999
+      ],
+      "z_min": 0.3016,
+      "z_max": 0.5013
+    },
+    {
+      "id": "cabinet_actor_0003_002",
+      "category": "Cabinet",
+      "name": "Cabinet_Actor_0003.002",
+      "center": [
+        -1.0054,
+        -6.5986,
+        0.565
+      ],
+      "half_size": [
+        0.1601,
+        1.3312,
+        0.565
+      ],
+      "z_min": 0.0,
+      "z_max": 1.13
+    },
+    {
+      "id": "cabinet_actor_0004",
+      "category": "Cabinet",
+      "name": "Cabinet_Actor_0004",
+      "center": [
+        5.071,
+        -8.3225,
+        0.6015
+      ],
+      "half_size": [
+        0.575,
+        0.15,
+        0.6015
+      ],
+      "z_min": 0.0,
+      "z_max": 1.2029
+    },
+    {
+      "id": "bed_actor_0001_003",
+      "category": "Bed",
+      "name": "Bed_Actor_0001.003",
+      "center": [
+        -0.8091,
+        -3.8706,
+        0.5522
+      ],
+      "half_size": [
+        0.3765,
+        0.862,
+        0.0999
+      ],
+      "z_min": 0.4523,
+      "z_max": 0.6521
+    },
+    {
+      "id": "bed_actor_0000_028",
+      "category": "Bed",
+      "name": "Bed_Actor_0000.028",
+      "center": [
+        -0.8091,
+        -3.8706,
+        0.6966
+      ],
+      "half_size": [
+        0.3765,
+        0.862,
+        0.0999
+      ],
+      "z_min": 0.5967,
+      "z_max": 0.7965
+    },
+    {
+      "id": "chair_actor_0000_023",
+      "category": "Chair",
+      "name": "Chair_Actor_0000.023",
+      "center": [
+        1.862,
+        -6.141,
+        0.335
+      ],
+      "half_size": [
+        0.4824,
+        0.4492,
+        0.315
+      ],
+      "z_min": 0.02,
+      "z_max": 0.65
+    },
+    {
+      "id": "chair_actor_0001_006",
+      "category": "Chair",
+      "name": "Chair_Actor_0001.006",
+      "center": [
+        4.8694,
+        0.4155,
+        0.27
+      ],
+      "half_size": [
+        0.1738,
+        0.1882,
+        0.27
+      ],
+      "z_min": 0.0,
+      "z_max": 0.54
+    },
+    {
+      "id": "easel_actor_0000_026",
+      "category": "Easel",
+      "name": "Easel_Actor_0000.026",
+      "center": [
+        0.0542,
+        -0.7379,
+        0.6125
+      ],
+      "half_size": [
+        0.4889,
+        0.5144,
+        0.6125
+      ],
+      "z_min": -0.0,
+      "z_max": 1.2251
+    },
+    {
+      "id": "chair_actor_0002_018",
+      "category": "Chair",
+      "name": "Chair_Actor_0002.018",
+      "center": [
+        2.5806,
+        0.1291,
+        0.2703
+      ],
+      "half_size": [
+        0.2651,
+        0.2646,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0003_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0003.001",
+      "center": [
+        3.6374,
+        -0.9244,
+        0.2829
+      ],
+      "half_size": [
+        0.163,
+        0.1678,
+        0.2829
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5658
+    },
+    {
+      "id": "chair_actor_0004_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0004.001",
+      "center": [
+        4.883,
+        0.9345,
+        0.27
+      ],
+      "half_size": [
+        0.1738,
+        0.1882,
+        0.27
+      ],
+      "z_min": 0.0,
+      "z_max": 0.54
+    },
+    {
+      "id": "chair_actor_0005_002",
+      "category": "Chair",
+      "name": "Chair_Actor_0005.002",
+      "center": [
+        4.8765,
+        1.4391,
+        0.27
+      ],
+      "half_size": [
+        0.1738,
+        0.1882,
+        0.27
+      ],
+      "z_min": 0.0,
+      "z_max": 0.54
+    },
+    {
+      "id": "chair_actor_0006_002",
+      "category": "Chair",
+      "name": "Chair_Actor_0006.002",
+      "center": [
+        4.883,
+        2.0814,
+        0.27
+      ],
+      "half_size": [
+        0.1738,
+        0.1882,
+        0.27
+      ],
+      "z_min": 0.0,
+      "z_max": 0.54
+    },
+    {
+      "id": "chair_actor_0007_009",
+      "category": "Chair",
+      "name": "Chair_Actor_0007.009",
+      "center": [
+        4.9093,
+        2.5598,
+        0.27
+      ],
+      "half_size": [
+        0.1738,
+        0.1882,
+        0.27
+      ],
+      "z_min": 0.0,
+      "z_max": 0.54
+    },
+    {
+      "id": "chair_actor_0008_005",
+      "category": "Chair",
+      "name": "Chair_Actor_0008.005",
+      "center": [
+        4.9289,
+        3.0776,
+        0.27
+      ],
+      "half_size": [
+        0.1738,
+        0.1882,
+        0.27
+      ],
+      "z_min": 0.0,
+      "z_max": 0.54
+    },
+    {
+      "id": "chair_actor_0009_006",
+      "category": "Chair",
+      "name": "Chair_Actor_0009.006",
+      "center": [
+        3.6837,
+        3.1103,
+        0.27
+      ],
+      "half_size": [
+        0.1738,
+        0.1882,
+        0.27
+      ],
+      "z_min": 0.0,
+      "z_max": 0.54
+    },
+    {
+      "id": "chair_actor_0010_006",
+      "category": "Chair",
+      "name": "Chair_Actor_0010.006",
+      "center": [
+        3.6706,
+        2.6319,
+        0.27
+      ],
+      "half_size": [
+        0.1738,
+        0.1882,
+        0.27
+      ],
+      "z_min": 0.0,
+      "z_max": 0.54
+    },
+    {
+      "id": "chair_actor_0011_006",
+      "category": "Chair",
+      "name": "Chair_Actor_0011.006",
+      "center": [
+        3.6837,
+        2.1535,
+        0.27
+      ],
+      "half_size": [
+        0.1738,
+        0.1882,
+        0.27
+      ],
+      "z_min": 0.0,
+      "z_max": 0.54
+    },
+    {
+      "id": "chair_actor_0012_003",
+      "category": "Chair",
+      "name": "Chair_Actor_0012.003",
+      "center": [
+        3.664,
+        1.4194,
+        0.27
+      ],
+      "half_size": [
+        0.1738,
+        0.1882,
+        0.27
+      ],
+      "z_min": 0.0,
+      "z_max": 0.54
+    },
+    {
+      "id": "chair_actor_0013_003",
+      "category": "Chair",
+      "name": "Chair_Actor_0013.003",
+      "center": [
+        3.664,
+        0.9279,
+        0.27
+      ],
+      "half_size": [
+        0.1738,
+        0.1882,
+        0.27
+      ],
+      "z_min": 0.0,
+      "z_max": 0.54
+    },
+    {
+      "id": "chair_actor_0014_002",
+      "category": "Chair",
+      "name": "Chair_Actor_0014.002",
+      "center": [
+        3.6444,
+        0.4429,
+        0.27
+      ],
+      "half_size": [
+        0.1738,
+        0.1882,
+        0.27
+      ],
+      "z_min": 0.0,
+      "z_max": 0.54
+    },
+    {
+      "id": "chair_actor_0015_003",
+      "category": "Chair",
+      "name": "Chair_Actor_0015.003",
+      "center": [
+        2.5925,
+        0.9858,
+        0.2703
+      ],
+      "half_size": [
+        0.2649,
+        0.2649,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0016_003",
+      "category": "Chair",
+      "name": "Chair_Actor_0016.003",
+      "center": [
+        1.7362,
+        0.9819,
+        0.2703
+      ],
+      "half_size": [
+        0.2649,
+        0.2649,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0017_002",
+      "category": "Chair",
+      "name": "Chair_Actor_0017.002",
+      "center": [
+        1.8026,
+        0.0864,
+        0.2703
+      ],
+      "half_size": [
+        0.2619,
+        0.2648,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0018_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0018.001",
+      "center": [
+        2.5404,
+        2.0098,
+        0.2703
+      ],
+      "half_size": [
+        0.2651,
+        0.2646,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0019_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0019.001",
+      "center": [
+        2.5523,
+        2.8665,
+        0.2703
+      ],
+      "half_size": [
+        0.2649,
+        0.2649,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0020_002",
+      "category": "Chair",
+      "name": "Chair_Actor_0020.002",
+      "center": [
+        1.6959,
+        2.8626,
+        0.2703
+      ],
+      "half_size": [
+        0.2649,
+        0.2649,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0021_002",
+      "category": "Chair",
+      "name": "Chair_Actor_0021.002",
+      "center": [
+        1.7624,
+        1.9671,
+        0.2703
+      ],
+      "half_size": [
+        0.2619,
+        0.2648,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "stool_actor_0006_007",
+      "category": "Stool",
+      "name": "Stool_Actor_0006.007",
+      "center": [
+        -0.9964,
+        0.4644,
+        0.1566
+      ],
+      "half_size": [
+        0.1401,
+        0.1438,
+        0.1566
+      ],
+      "z_min": 0.0,
+      "z_max": 0.3132
+    },
+    {
+      "id": "chair_actor_0022",
+      "category": "Chair",
+      "name": "Chair_Actor_0022",
+      "center": [
+        0.7597,
+        2.0245,
+        0.2703
+      ],
+      "half_size": [
+        0.2651,
+        0.2646,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0023",
+      "category": "Chair",
+      "name": "Chair_Actor_0023",
+      "center": [
+        0.7716,
+        2.8812,
+        0.2703
+      ],
+      "half_size": [
+        0.2649,
+        0.2649,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0024",
+      "category": "Chair",
+      "name": "Chair_Actor_0024",
+      "center": [
+        -0.0847,
+        2.8773,
+        0.2703
+      ],
+      "half_size": [
+        0.2649,
+        0.2649,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0025_004",
+      "category": "Chair",
+      "name": "Chair_Actor_0025.004",
+      "center": [
+        -0.0182,
+        1.9818,
+        0.2703
+      ],
+      "half_size": [
+        0.2619,
+        0.2648,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0026_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0026.001",
+      "center": [
+        0.7745,
+        0.2586,
+        0.2703
+      ],
+      "half_size": [
+        0.2651,
+        0.2646,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0027",
+      "category": "Chair",
+      "name": "Chair_Actor_0027",
+      "center": [
+        0.7864,
+        1.1153,
+        0.2703
+      ],
+      "half_size": [
+        0.2649,
+        0.2649,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "greenplants_actor_0000",
+      "category": "GreenPlants",
+      "name": "GreenPlants_Actor_0000",
+      "center": [
+        2.674,
+        -3.4678,
+        1.5
+      ],
+      "half_size": [
+        1.3754,
+        1.2648,
+        1.5
+      ],
+      "z_min": 0.0,
+      "z_max": 3.0
+    },
+    {
+      "id": "chair_actor_0028_003",
+      "category": "Chair",
+      "name": "Chair_Actor_0028.003",
+      "center": [
+        -0.07,
+        1.1114,
+        0.2703
+      ],
+      "half_size": [
+        0.2649,
+        0.2649,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0029_002",
+      "category": "Chair",
+      "name": "Chair_Actor_0029.002",
+      "center": [
+        -0.0035,
+        0.2159,
+        0.2703
+      ],
+      "half_size": [
+        0.2619,
+        0.2648,
+        0.2703
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5406
+    },
+    {
+      "id": "chair_actor_0030_003",
+      "category": "Chair",
+      "name": "Chair_Actor_0030.003",
+      "center": [
+        4.2684,
+        -1.2452,
+        0.2829
+      ],
+      "half_size": [
+        0.2391,
+        0.2377,
+        0.2829
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5658
+    },
+    {
+      "id": "stool_actor_0005_011",
+      "category": "Stool",
+      "name": "Stool_Actor_0005.011",
+      "center": [
+        -1.0048,
+        -0.4125,
+        0.1566
+      ],
+      "half_size": [
+        0.1401,
+        0.1438,
+        0.1566
+      ],
+      "z_min": 0.0,
+      "z_max": 0.3132
+    },
+    {
+      "id": "chair_actor_0031_003",
+      "category": "Chair",
+      "name": "Chair_Actor_0031.003",
+      "center": [
+        4.2619,
+        -2.1471,
+        0.2829
+      ],
+      "half_size": [
+        0.2371,
+        0.2354,
+        0.2829
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5658
+    },
+    {
+      "id": "chair_actor_0032_002",
+      "category": "Chair",
+      "name": "Chair_Actor_0032.002",
+      "center": [
+        3.6725,
+        -2.4497,
+        0.2829
+      ],
+      "half_size": [
+        0.163,
+        0.1678,
+        0.2829
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5658
+    },
+    {
+      "id": "chair_actor_0033_002",
+      "category": "Chair",
+      "name": "Chair_Actor_0033.002",
+      "center": [
+        -0.272,
+        -1.3887,
+        0.2219
+      ],
+      "half_size": [
+        0.2967,
+        0.2945,
+        0.2219
+      ],
+      "z_min": 0.0,
+      "z_max": 0.4437
+    },
+    {
+      "id": "chair_actor_0034_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0034.001",
+      "center": [
+        2.9754,
+        -1.3422,
+        0.2829
+      ],
+      "half_size": [
+        0.2371,
+        0.2354,
+        0.2829
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5658
+    },
+    {
+      "id": "chair_actor_0035_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0035.001",
+      "center": [
+        3.0443,
+        -2.1843,
+        0.2829
+      ],
+      "half_size": [
+        0.2442,
+        0.2442,
+        0.2829
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5658
+    },
+    {
+      "id": "chair_actor_0036_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0036.001",
+      "center": [
+        0.4893,
+        -1.2585,
+        0.2829
+      ],
+      "half_size": [
+        0.2427,
+        0.2418,
+        0.2829
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5658
+    },
+    {
+      "id": "chair_actor_0037_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0037.001",
+      "center": [
+        1.1083,
+        -0.9456,
+        0.2829
+      ],
+      "half_size": [
+        0.163,
+        0.1678,
+        0.2829
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5658
+    },
+    {
+      "id": "chair_actor_0038_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0038.001",
+      "center": [
+        1.1144,
+        -2.4842,
+        0.2829
+      ],
+      "half_size": [
+        0.163,
+        0.1678,
+        0.2829
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5658
+    },
+    {
+      "id": "chair_actor_0039_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0039.001",
+      "center": [
+        0.4571,
+        -2.1214,
+        0.2829
+      ],
+      "half_size": [
+        0.2381,
+        0.2366,
+        0.2829
+      ],
+      "z_min": -0.0,
+      "z_max": 0.5658
+    },
+    {
+      "id": "chair_actor_0040_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0040.001",
+      "center": [
+        1.7152,
+        -1.2986,
+        0.2829
+      ],
+      "half_size": [
+        0.2408,
+        0.2396,
+        0.2829
+      ],
+      "z_min": -0.0,
+      "z_max": 0.5658
+    },
+    {
+      "id": "chair_actor_0041_001",
+      "category": "Chair",
+      "name": "Chair_Actor_0041.001",
+      "center": [
+        1.7529,
+        -2.0857,
+        0.2829
+      ],
+      "half_size": [
+        0.2371,
+        0.2354,
+        0.2829
+      ],
+      "z_min": 0.0,
+      "z_max": 0.5658
+    },
+    {
+      "id": "stool_actor_0000_024",
+      "category": "Stool",
+      "name": "Stool_Actor_0000.024",
+      "center": [
+        2.1445,
+        -4.0416,
+        0.1874
+      ],
+      "half_size": [
+        0.413,
+        0.3837,
+        0.1874
+      ],
+      "z_min": 0.0,
+      "z_max": 0.3747
+    },
+    {
+      "id": "stool_actor_0001_004",
+      "category": "Stool",
+      "name": "Stool_Actor_0001.004",
+      "center": [
+        -1.0024,
+        0.0289,
+        0.1566
+      ],
+      "half_size": [
+        0.1401,
+        0.1438,
+        0.1566
+      ],
+      "z_min": 0.0,
+      "z_max": 0.3132
+    },
+    {
+      "id": "stool_actor_0002_015",
+      "category": "Stool",
+      "name": "Stool_Actor_0002.015",
+      "center": [
+        1.3928,
+        -5.4952,
+        0.205
+      ],
+      "half_size": [
+        0.1136,
+        0.145,
+        0.185
+      ],
+      "z_min": 0.02,
+      "z_max": 0.3901
+    },
+    {
+      "id": "stool_actor_0003_007",
+      "category": "Stool",
+      "name": "Stool_Actor_0003.007",
+      "center": [
+        0.6661,
+        -7.4017,
+        0.2239
+      ],
+      "half_size": [
+        0.337,
+        0.323,
+        0.2039
+      ],
+      "z_min": 0.02,
+      "z_max": 0.4277
+    },
+    {
+      "id": "stool_actor_0004_008",
+      "category": "Stool",
+      "name": "Stool_Actor_0004.008",
+      "center": [
+        0.0942,
+        -6.5319,
+        0.2239
+      ],
+      "half_size": [
+        0.323,
+        0.337,
+        0.2039
+      ],
+      "z_min": 0.02,
+      "z_max": 0.4277
+    }
+  ],
+  "interactive_objects": [
+    {
+      "id": "toy_actor_0024_002",
+      "category": "Toy",
+      "blender_name": "Toy_Actor_0024.002",
+      "center": [
+        1.5145,
+        -8.3211,
+        0.8461
+      ],
+      "size_m": [
+        0.2357,
+        0.1468,
+        0.1444
+      ],
+      "rest_z_scene": 0.8461,
+      "mass_kg": 0.57,
+      "affordance": "bimanual_carry",
+      "rgba": [
+        0.88,
+        0.34,
+        0.28,
+        1.0
+      ],
+      "desc": "toy (Toy_Actor_0024.002)",
+      "stl": "objects/toy_actor_0024_002.stl",
+      "triangles": 21622
+    },
+    {
+      "id": "toy_actor_0026_003",
+      "category": "Toy",
+      "blender_name": "Toy_Actor_0026.003",
+      "center": [
+        -1.0392,
+        -6.9077,
+        0.8508
+      ],
+      "size_m": [
+        0.1239,
+        0.2054,
+        0.1015
+      ],
+      "rest_z_scene": 0.8508,
+      "mass_kg": 0.47,
+      "affordance": "bimanual_carry",
+      "rgba": [
+        0.88,
+        0.34,
+        0.28,
+        1.0
+      ],
+      "desc": "toy (Toy_Actor_0026.003)",
+      "stl": "objects/toy_actor_0026_003.stl",
+      "triangles": 9883
+    },
+    {
+      "id": "toy_actor_0025_002",
+      "category": "Toy",
+      "blender_name": "Toy_Actor_0025.002",
+      "center": [
+        -1.0225,
+        -6.6443,
+        0.8508
+      ],
+      "size_m": [
+        0.1239,
+        0.2054,
+        0.1015
+      ],
+      "rest_z_scene": 0.8508,
+      "mass_kg": 0.47,
+      "affordance": "bimanual_carry",
+      "rgba": [
+        0.88,
+        0.34,
+        0.28,
+        1.0
+      ],
+      "desc": "toy (Toy_Actor_0025.002)",
+      "stl": "objects/toy_actor_0025_002.stl",
+      "triangles": 9883
+    },
+    {
+      "id": "toy_actor_0002_011",
+      "category": "Toy",
+      "blender_name": "Toy_Actor_0002.011",
+      "center": [
+        -0.999,
+        -6.3318,
+        0.8508
+      ],
+      "size_m": [
+        0.1239,
+        0.2054,
+        0.1015
+      ],
+      "rest_z_scene": 0.8508,
+      "mass_kg": 0.47,
+      "affordance": "bimanual_carry",
+      "rgba": [
+        0.88,
+        0.34,
+        0.28,
+        1.0
+      ],
+      "desc": "toy (Toy_Actor_0002.011)",
+      "stl": "objects/toy_actor_0002_011.stl",
+      "triangles": 9883
+    },
+    {
+      "id": "cup_actor_0001_021",
+      "category": "Cup",
+      "blender_name": "Cup_Actor_0001.021",
+      "center": [
+        4.5231,
+        0.9472,
+        0.588
+      ],
+      "size_m": [
+        0.1475,
+        0.1843,
+        0.125
+      ],
+      "rest_z_scene": 0.588,
+      "mass_kg": 0.5,
+      "affordance": "bimanual_carry",
+      "rgba": [
+        0.22,
+        0.56,
+        0.82,
+        1.0
+      ],
+      "desc": "cup (Cup_Actor_0001.021)",
+      "stl": "objects/cup_actor_0001_021.stl",
+      "triangles": 6000
+    },
+    {
+      "id": "box_actor_0032_001",
+      "category": "Box",
+      "blender_name": "Box_Actor_0032.001",
+      "center": [
+        3.4722,
+        -8.3014,
+        0.8972
+      ],
+      "size_m": [
+        0.2995,
+        0.2679,
+        0.2303
+      ],
+      "rest_z_scene": 0.8972,
+      "mass_kg": 1.18,
+      "affordance": "bimanual_carry",
+      "rgba": [
+        0.76,
+        0.48,
+        0.28,
+        1.0
+      ],
+      "desc": "box (Box_Actor_0032.001)",
+      "stl": "objects/box_actor_0032_001.stl",
+      "triangles": 816
+    },
+    {
+      "id": "box_actor_0031",
+      "category": "Box",
+      "blender_name": "Box_Actor_0031",
+      "center": [
+        3.8651,
+        -8.3484,
+        0.8972
+      ],
+      "size_m": [
+        0.2995,
+        0.2679,
+        0.2303
+      ],
+      "rest_z_scene": 0.8972,
+      "mass_kg": 1.18,
+      "affordance": "bimanual_carry",
+      "rgba": [
+        0.76,
+        0.48,
+        0.28,
+        1.0
+      ],
+      "desc": "box (Box_Actor_0031)",
+      "stl": "objects/box_actor_0031.stl",
+      "triangles": 816
+    },
+    {
+      "id": "box_actor_0030_002",
+      "category": "Box",
+      "blender_name": "Box_Actor_0030.002",
+      "center": [
+        4.2541,
+        -8.3358,
+        0.8972
+      ],
+      "size_m": [
+        0.2995,
+        0.2679,
+        0.2303
+      ],
+      "rest_z_scene": 0.8972,
+      "mass_kg": 1.18,
+      "affordance": "bimanual_carry",
+      "rgba": [
+        0.76,
+        0.48,
+        0.28,
+        1.0
+      ],
+      "desc": "box (Box_Actor_0030.002)",
+      "stl": "objects/box_actor_0030_002.stl",
+      "triangles": 816
+    },
+    {
+      "id": "cup_actor_0000_016",
+      "category": "Cup",
+      "blender_name": "Cup_Actor_0000.016",
+      "center": [
+        4.1403,
+        2.8842,
+        0.588
+      ],
+      "size_m": [
+        0.1602,
+        0.0987,
+        0.125
+      ],
+      "rest_z_scene": 0.588,
+      "mass_kg": 0.44,
+      "affordance": "bimanual_carry",
+      "rgba": [
+        0.22,
+        0.56,
+        0.82,
+        1.0
+      ],
+      "desc": "cup (Cup_Actor_0000.016)",
+      "stl": "objects/cup_actor_0000_016.stl",
+      "triangles": 6000
+    },
+    {
+      "id": "book_actor_0002_014",
+      "category": "Book",
+      "blender_name": "Book_Actor_0002.014",
+      "center": [
+        0.8502,
+        -8.2602,
+        0.8147
+      ],
+      "size_m": [
+        0.318,
+        0.261,
+        0.083
+      ],
+      "rest_z_scene": 0.8147,
+      "mass_kg": 0.66,
+      "affordance": "bimanual_carry",
+      "rgba": [
+        0.24,
+        0.42,
+        0.68,
+        1.0
+      ],
+      "desc": "book (Book_Actor_0002.014)",
+      "stl": "objects/book_actor_0002_014.stl",
+      "triangles": 2465
+    },
+    {
+      "id": "ornament_actor_0000_003",
+      "category": "Ornament",
+      "blender_name": "Ornament_Actor_0000.003",
+      "center": [
+        -1.0335,
+        -6.8292,
+        0.5531
+      ],
+      "size_m": [
+        0.1669,
+        0.1669,
+        0.2761
+      ],
+      "rest_z_scene": 0.5531,
+      "mass_kg": 0.7,
+      "affordance": "bimanual_carry",
+      "rgba": [
+        0.82,
+        0.72,
+        0.56,
+        1.0
+      ],
+      "desc": "ornament (Ornament_Actor_0000.003)",
+      "stl": "objects/ornament_actor_0000_003.stl",
+      "triangles": 6000
+    },
+    {
+      "id": "book_actor_0018",
+      "category": "Book",
+      "blender_name": "Book_Actor_0018",
+      "center": [
+        -0.2897,
+        -8.3041,
+        0.5415
+      ],
+      "size_m": [
+        0.318,
+        0.261,
+        0.083
+      ],
+      "rest_z_scene": 0.5415,
+      "mass_kg": 0.66,
+      "affordance": "bimanual_carry",
+      "rgba": [
+        0.24,
+        0.42,
+        0.68,
+        1.0
+      ],
+      "desc": "book (Book_Actor_0018)",
+      "stl": "objects/book_actor_0018.stl",
+      "triangles": 2465
+    }
+  ]
+}

@@ -1,0 +1,246 @@
+{
+  "tag": "w13",
+  "scene_name": "ai043_kitchen",
+  "source_format": "blend",
+  "target_object": {
+    "id": "am134_14_bowl_01_001",
+    "category": "Bowl",
+    "blender_name": "AM134_14_bowl_01.001",
+    "size_m": [
+      0.2477,
+      0.2477,
+      0.175
+    ],
+    "mass_kg": 0.83,
+    "affordance": "bimanual_carry"
+  },
+  "visual_discovery": {
+    "discovered": true,
+    "est_pos_3d": [
+      -0.36762097477912903,
+      -1.0468403100967407,
+      0.848791241645813
+    ],
+    "gt_pos_3d": [
+      -0.29198381304740906,
+      -1.027915120124817,
+      0.8075000047683716
+    ],
+    "discovery_err_cm": 7.8,
+    "confidence": 0.9954,
+    "scan_steps": 64,
+    "backend": "Fisheye160+SigLIP(mps)"
+  },
+  "round0": {
+    "succeeded": false,
+    "placement_err_cm": 4.3,
+    "max_penetration_mm": 6.01,
+    "collision_steps": 15,
+    "min_chair_clearance_m": -0.022
+  },
+  "final": {
+    "succeeded": true,
+    "placement_err_cm": 10.72,
+    "max_penetration_mm": 0.0,
+    "collision_steps": 0,
+    "min_chair_clearance_m": -0.015,
+    "torque_rms_Nm": 7.5
+  },
+  "multi_spawn_benchmark": [
+    {
+      "spawn_seed": 0,
+      "spawn_xy": [
+        -1.462,
+        -1.918
+      ],
+      "spawn_yaw": 2.797,
+      "succeeded": true,
+      "placement_err_cm": 10.72,
+      "max_penetration_mm": 0.0,
+      "collision_steps": 0,
+      "min_chair_clearance_m": -0.015
+    },
+    {
+      "spawn_seed": 1,
+      "spawn_xy": [
+        -1.439,
+        -2.228
+      ],
+      "spawn_yaw": -1.017,
+      "succeeded": true,
+      "placement_err_cm": 14.73,
+      "max_penetration_mm": 11.42,
+      "collision_steps": 12,
+      "min_chair_clearance_m": -0.007
+    },
+    {
+      "spawn_seed": 2,
+      "spawn_xy": [
+        -1.858,
+        -1.893
+      ],
+      "spawn_yaw": -1.877,
+      "succeeded": false,
+      "placement_err_cm": 263.47,
+      "max_penetration_mm": 0.0,
+      "collision_steps": 0,
+      "min_chair_clearance_m": 0.681
+    }
+  ],
+  "rounds": [
+    {
+      "round": 0,
+      "physics": {
+        "success_rate": 0.0,
+        "survival_rate": 0.0,
+        "mean_return": 34.52,
+        "max_penetration_mm": 6.01,
+        "mean_collision_steps": 15.0,
+        "max_impulse_N": 37.3,
+        "min_chair_clearance_m": -0.022,
+        "mean_torque_rms_Nm": 7.44,
+        "mean_placement_err_cm": 4.3
+      },
+      "ppo": {
+        "ppo_pi_loss": 0.0,
+        "ppo_vf_loss": 0.0,
+        "ppo_entropy": 0.0,
+        "ppo_approx_kl": 0.0,
+        "sil_mse": 0.0
+      },
+      "vlm_critic": {
+        "round_idx": 0,
+        "backend": "SigLIP+Qwen2.5-0.5B(mps)",
+        "latency_ms": 1947.7,
+        "semantic_completion": 1.98,
+        "physical_plausibility": 3.82,
+        "interaction_naturalness": 0.55,
+        "overall_score": 2.26,
+        "reward_hacking_detected": true,
+        "siglip_visual_scores": {
+          "visual_upright": 0.1,
+          "visual_grasp": 0.99,
+          "visual_clean_clearance": 0.1,
+          "raw_pos_carry": 0.9976,
+          "raw_neg_collision_fall": 0.9741
+        },
+        "attribution": "chair_corridor_collision: Detected 6.01 mm penetration and 15 furniture collision steps (min_clearance=-0.022 m).",
+        "recommendation": "Increase penetration/collision weights & corridor clearance margin while preserving grasp stability.",
+        "next_weights": {
+          "w_task": 3.5,
+          "w_grasp": 2.5,
+          "w_pen": 8.25,
+          "w_col": 5.6000000000000005,
+          "w_clearance": 3.75,
+          "w_tau": 0.04,
+          "w_smooth": 0.6,
+          "clearance_margin_m": 0.28
+        },
+        "converged": false
+      }
+    },
+    {
+      "round": 1,
+      "physics": {
+        "success_rate": 0.0,
+        "survival_rate": 0.0,
+        "mean_return": -1340.22,
+        "max_penetration_mm": 16.87,
+        "mean_collision_steps": 35.0,
+        "max_impulse_N": 410.9,
+        "min_chair_clearance_m": -0.142,
+        "mean_torque_rms_Nm": 8.09,
+        "mean_placement_err_cm": 30.89
+      },
+      "ppo": {
+        "ppo_pi_loss": 0.1455,
+        "ppo_vf_loss": 220799.6984,
+        "ppo_entropy": 5.8134,
+        "ppo_approx_kl": 0.0192,
+        "sil_mse": 0.03967
+      },
+      "vlm_critic": {
+        "round_idx": 1,
+        "backend": "SigLIP+Qwen2.5-0.5B(mps)",
+        "latency_ms": 1666.3,
+        "semantic_completion": 1.98,
+        "physical_plausibility": 0.5,
+        "interaction_naturalness": 0.73,
+        "overall_score": 1.15,
+        "reward_hacking_detected": true,
+        "siglip_visual_scores": {
+          "visual_upright": 0.132,
+          "visual_grasp": 0.99,
+          "visual_clean_clearance": 0.1,
+          "raw_pos_carry": 0.9976,
+          "raw_neg_collision_fall": 0.9816
+        },
+        "attribution": "chair_corridor_collision: Detected 16.87 mm penetration and 35 furniture collision steps (min_clearance=-0.142 m).",
+        "recommendation": "Increase penetration/collision weights & corridor clearance margin while preserving grasp stability.",
+        "next_weights": {
+          "w_task": 3.5,
+          "w_grasp": 2.5,
+          "w_pen": 13.612499999999999,
+          "w_col": 8.96,
+          "w_clearance": 5.625,
+          "w_tau": 0.04,
+          "w_smooth": 0.6,
+          "clearance_margin_m": 0.34
+        },
+        "converged": false
+      }
+    },
+    {
+      "round": 2,
+      "physics": {
+        "success_rate": 1.0,
+        "survival_rate": 1.0,
+        "mean_return": -159.15,
+        "max_penetration_mm": 0.0,
+        "mean_collision_steps": 0.0,
+        "max_impulse_N": 0.0,
+        "min_chair_clearance_m": -0.015,
+        "mean_torque_rms_Nm": 7.5,
+        "mean_placement_err_cm": 10.72
+      },
+      "ppo": {
+        "ppo_pi_loss": 0.1628,
+        "ppo_vf_loss": 242725.7469,
+        "ppo_entropy": 5.8199,
+        "ppo_approx_kl": 0.0243,
+        "sil_mse": 0.03969
+      },
+      "vlm_critic": {
+        "round_idx": 2,
+        "backend": "SigLIP+Qwen2.5-0.5B(mps)",
+        "latency_ms": 1993.5,
+        "semantic_completion": 9.98,
+        "physical_plausibility": 9.88,
+        "interaction_naturalness": 5.05,
+        "overall_score": 8.71,
+        "reward_hacking_detected": true,
+        "siglip_visual_scores": {
+          "visual_upright": 0.1,
+          "visual_grasp": 0.99,
+          "visual_clean_clearance": 0.1,
+          "raw_pos_carry": 0.9976,
+          "raw_neg_collision_fall": 0.9713
+        },
+        "attribution": "torque_and_clearance_refinement: Placement succeeded but refining margin (-0.015 m) & torque (7.5 Nm).",
+        "recommendation": "Tighten torque smoothness and obstacle margin to polish naturalness.",
+        "next_weights": {
+          "w_task": 3.5,
+          "w_grasp": 2.5,
+          "w_pen": 13.612499999999999,
+          "w_col": 8.96,
+          "w_clearance": 5.625,
+          "w_tau": 0.052000000000000005,
+          "w_smooth": 0.75,
+          "clearance_margin_m": 0.34
+        },
+        "converged": false
+      }
+    }
+  ],
+  "wandb_url": null
+}

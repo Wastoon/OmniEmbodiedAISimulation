@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**十七大核心里程碑（Week 1 ~ Week 12 全栈闭环：从单足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼第一视角视觉 → 真实 Blender 厨房资产 1:1 物理交互 → 物理硬约束 + 外环 VLM 语义 Critic 双环在线 Residual PPO 零穿模适配与场景原生静态物品通用抓握）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**二十大核心里程碑（Week 1 ~ Week 15 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → 真实 Blender 厨房资产双环零穿模适配 → 零硬编码通用场景编译器（`.blend` / OpenUSD `.usda`）+ 出生点主动视觉发现 + 2D ESDF 全场景无碰撞导航 → V100 `mujoco_warp` 2,048 并发分层通才多原语小脑 → 全新未见 312-Actor OpenUSD 资产零改代码跨场景盲测）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -28,10 +28,78 @@
     - **全场景刚体碰撞激活 + 毫秒级物理硬约束回调（`sim/w12_kitchen_physics_env.py`）**：为 `AI043_001_Blender.blend` 内全部 7 件真实周边餐椅/边柜与过道阻挡凳开启真实刚体碰撞壳（`contype=32`），并在 50 Hz 控制步实时回调精确穿模深度（mm）、家具碰撞步数与冲量（N）、周边餐椅 SDF 净空（m）与 23-DoF 力矩 RMS；同时提供 V100 `mujoco_warp` 2,048 并发 GPU 内环脚本（`train/w12_scene_residual_ppo_mjwarp.py`）；
     - **内外双环轻量 Residual PPO-SIL（`sim/w12_bilevel_residual_ppo.py` + `sim/vlm_semantic_critic.py`，[W&B 实时记录 `0b2xsch6`](https://forge.coreweave.com/wandb/wastoon/omni-embodied-g1-hoi/runs/0b2xsch6)）**：在冻结的 50 Hz `Omni-NSM v5` 小脑上叠加严格零初始化的 6.4K 参数残差网络 `SceneResidualActorCritic`（`gSDE` 平滑探索 + PPO-SIL 精英自模仿蒸馏 + 外环 `google/siglip-base-patch16-224` + `Qwen/Qwen2.5-0.5B-Instruct` MPS / `Qwen2.5-VL` API 关键帧语义打分、防 Reward Hacking 检测与动态调权），**仅 2 轮外环迭代**即将真实白色陶瓷碗搬运的穿模深度从 **`7.03 mm → 0.00 mm（-100%）`**、家具碰撞步数从 **`23 → 0（-100%）`**、餐椅最小净空从 **`+2.7 cm → +9.9 cm`**、落点误差压至 **`5.9 cm`**、VLM 综合分从 **`6.18 → 8.75 / 10`（语义 `10.0` + 物理 `10.0`）**；
     - **直接抓握 `AI043_001_Blender.blend` 原生静态物品（摆脱合成箱子假设）**：从原 Blender 工程 1:1 提取 3 件真实原生厨房物品——**白色陶瓷料理碗（`AM134_14_bowl_01.001`，`24.8×24.8×17.5 cm`）**、**牛皮纸袋（`AM134_38_paper_bag.001`，`20.3×22.7×33.6 cm`）**与**窄口陶瓷收纳罐（`AM134_14_container.001`，`17.4×17.4×20.8 cm`）**，同一套零穿模残差权重跨 3 件真实原生静物测试全部实现 **`0.00 mm` 穿模与 `0` 次碰撞**（`white_ceramic_bowl` `5.9 cm` + `ceramic_canister` 成功率 `0% → 100%` / `21.1 cm`），并无损烘焙为 **`10.3 MB` Blender 4.5 工程 `AI043_001_G1_Adapted_NativeObj.blend`**！
+18. **Milestone 18 — Zero-Handcode 通用场景编译器 + 出生点 160° 鱼眼主动视觉发现 + 2D ESDF 无碰撞导航 + 40D 场景无关局部 ESDF 双环自迭代（Week 13）**：
+    - **零硬编码场景编译流水线（`sim/universal_scene_compiler.py`）**：统一解析任意静态 Blender `.blend` 或 OpenUSD `.usda`/`.usd` 房间资产，全自动探测真实地板高度 `floor_z`、生成 `0.05 m` 分辨率精确 2D ESDF 距离场（Dijkstra EDT）、提取可站立出生点候选、水平桌面与原生可抓握静物 STL（彻底删除所有房间硬编码坐标）；
+    - **零真值出生点 360° 全景 160° 鱼眼 + SigLIP 主动视觉发现（`sim/esdf_navigator.py`）**：G1 在厨房任意随机出生点（初始朝向偏离目标 95°–165°）主动旋转扫描、在桌面高度带聚类候选物体并生成无畸变 `224×224` 切平面裁剪图送入 `SigLIP` 对比打分，**零真值定位真实白色陶瓷碗误差仅 `7.8 cm`（置信度 `0.9954`）**；
+    - **40D 纯局部 ESDF 残差策略（`sim/w13_zero_handcode_scene_agent.py`）**：将残差观测全面重构为 **16 射线 360° 机体系局部 ESDF + 24D 本体/物体几何特征**（零全局房间坐标记忆！），在 `AI043_001` 厨房经 2 轮双环迭代将穿模深度从 **`6.01 mm → 0.00 mm（-100%）`**、碰撞步数 **`15 → 0（-100%）`**、VLM 综合分 **`2.26 → 8.71 / 10`**（3 随机出生点 `2/3` 全流程通关），并由通用烘焙器（`sim/universal_blender_bake.py`）无损烘焙至 Blender 4.5 渲染 EEVEE Next 完整视频！
+19. **Milestone 19 — V100 32GB `mujoco_warp 4.1.0` 2,048 并发分层通才多形状/多原语小脑（Week 14）**：
+    - **架构与防 Reward Hacking 实证演进（`train/w14_mjwarp_generalist_env.py` / `train/w14_train_generalist_mjwarp.py`）**：首先通过视觉抽帧实证暴露“纯从零训 23-DoF 多原语 PPO”的两极陷阱（低跌倒罚分诱发“前扑飞掷”作弊，高跌倒罚分诱发“原地僵直”），随即重构为**分层通才架构——冻结 50 Hz `Omni-NSM v5` CUDA 双足直立主干 + V100 2,048 并发可训练 `110D → 13D` 局部 ESDF 导航与多形态双臂适配器**；
+    - **4 类真实非箱体原语联合训练与 Mac 零样本严格直立 Sim2Sim 实测（`sim/w14_generalist_multi_primitive_eval.py`）**：在 Tesla V100 上以 **`50,641 sim-steps/s`** 训练 `2,880 万` 物理步（`9.5 min`），严格直立约束下 `P1`（`10 cm` 窄杯夹提）达 **`93.0%`（峰值 `95.3%`）**、`P3`（`24 cm` 陶瓷碗 ESDF 搬运）达 **`28.0%`**、`P0`（`33.6 cm` 高牛皮纸袋搬运）达 **`25.7%`**、`fell = 0.8%`；零样本迁入 Mac MuJoCo 4.1.0 严格直立盲测：`P1` 10 cm 窄杯夹提 **`100.0%` 成功（平均举升 `26.5 cm`）**、`P3` 24 cm 碗绕障搬运 **`62.5%` 直立成功 / `62.5%` 存活**、`P2` 3.8 kg 餐椅推动 **`75.0%` 直立存活（推距 `18–37 cm`）**、`P0` 33.6 cm 牛皮纸袋全程直立零穿模托举（`0.00 mm`），同步诚实记录静态 PD 站姿后程微倾与餐椅倾覆裕度作为后续改进基线。
+20. **Milestone 20 — 真正零改代码跨资产盲测：全新未见 312-Actor OpenUSD 资产（`3FO4K5IX34GN/world.usda`）全自动编译 → 跨场景零样本零穿模迁移 → Blender 4.5 视频（Week 15）**：
+    - **零改代码跨格式泛化**：直接输入一套此前从未见过的 312-Actor OpenUSD 儿童游乐厅资产（`3FO4K5IX34GN/world.usda`，另实测通过第 3 套 177-Actor 卧室 `841675/start.usda` 自动解析），无需改动一行代码即自动编译出 `33.17 m²` 可行走 ESDF、9 张桌面、60 件原生障碍物与 12 件原生 USD 静物（并自适应去除 Omniverse RTX 物理灯光过曝 + 16 方位射线检测无遮挡室内机位）；
+    - **跨场景零样本直出 `0.00 mm` 零穿模 + 2 轮精修至 `3.2 cm` 精度**：G1 在随机出生点通过 `160°` 鱼眼 + SigLIP 零真值发现原生纸箱 `Box_Actor_0032.001`（误差 **`18.4 cm`**），**直接加载 Week 13 厨房学得的 40D Local-ESDF 残差策略（零微调 Round 0）即一次实现 `succ=True`、`pen=0.00 mm`、`cols=0`、`err=7.5 cm`、`VLM=8.71/10`**！再经 2 轮双环自迭代将放置误差进一步压至 **`3.2 cm`（`pen=0.00 mm` / `cols=0` / 物理合理性 `10/10`）**，跨 3 个随机出生点达成 **`3/3 (100%)` 全程零穿模零碰撞**、`2/3` 精准送达（`7.5 cm` / `8.1 cm`），并完整烘焙回 312-Actor OpenUSD 场景由 Blender 4.5 EEVEE Next 渲染出 96 帧实景交互视频！
 
 ---
 
 ## 🎬 效果展示
+
+### Week 15 跨资产零改代码盲测（Milestone 20）：全新未见 312-Actor OpenUSD 游乐厅（`3FO4K5IX34GN/world.usda`）零样本零穿模迁移 + Blender 4.5 EEVEE Next 实景视频
+
+![Week 15 Unseen 312-Actor OpenUSD Studio Blender 4.5 EEVEE Next Interaction Video: Zero-Code-Change Zero-Penetration Carry](assets/w15_usd_3fo4_studio_blender.gif)
+
+> 🎬 **全新未见 OpenUSD 场景 Blender 4.5 EEVEE Next 完整高清交互视频（96 帧 / 854×480，`0.00 mm` 穿模 / `3.2 cm` 放置误差 / `VLM=8.71/10`）**：[`assets/w15_usd_3fo4_studio_blender.mp4`](assets/w15_usd_3fo4_studio_blender.mp4)
+
+![Week 15 Unseen OpenUSD Studio Blender 4.5 EEVEE Next Hero Render](assets/w15_usd_3fo4_studio_blender_hero.png)
+
+| 全自动 2D ESDF 避障路径（312-Actor OpenUSD） | 随机出生点 160° 鱼眼 + SigLIP 零真值视觉发现（`18.4 cm`） |
+|---|---|
+| ![Week 15 OpenUSD ESDF Navigation Map](assets/w15_usd_3fo4_studio_esdf_nav.png) | ![Week 15 OpenUSD Fisheye Visual Discovery](assets/w15_usd_3fo4_studio_fisheye_discovery.png) |
+
+---
+
+### Week 14 通用多形状/多原语小脑（Milestone 19）：V100 32GB `mujoco_warp 4.1.0` 2,048 并发分层通才策略（33.6 cm 高纸袋 / 10 cm 窄杯 / 3.8 kg 餐椅 / 24 cm 陶瓷碗）
+
+![Week 14 V100 2,048-Env Hierarchical Generalist 4-Primitive Zero-Shot Mac Sim2Sim Showcase](assets/w14_generalist_4primitives.gif)
+
+> 🎬 **单一通才 ONNX 四原语严格直立零样本 Sim2Sim 四宫格高清视频（960×640 @ 25 FPS）**：[`assets/w14_generalist_4primitives.mp4`](assets/w14_generalist_4primitives.mp4)
+
+![Week 14 V100 2,048-Env Training Curve & Mac Zero-Shot Strict-Upright 4-Primitive Benchmark](assets/w14_generalist_benchmark.png)
+
+---
+
+### Week 13 零硬编码通用场景编译与出生点主动视觉发现（Milestone 18）：`AI043_001` 真实厨房 40D Local-ESDF 零穿模闭环
+
+![Week 13 Zero-Handcode AI043 Kitchen Blender 4.5 EEVEE Next Interaction Video](assets/w13_ai043_kitchen_blender.gif)
+
+> 🎬 **Week 13 零硬编码 `AI043_001` 厨房 Blender 4.5 EEVEE Next 完整高清视频（121 帧，`6.01 → 0.00 mm` 穿模 / `15 → 0` 碰撞）**：[`assets/w13_ai043_kitchen_blender.mp4`](assets/w13_ai043_kitchen_blender.mp4)
+
+| 零硬编码全自动 2D ESDF 导航图 | 随机出生点 160° 鱼眼 + SigLIP 零真值发现（`7.8 cm`, `conf=0.995`） |
+|---|---|
+| ![Week 13 AI043 ESDF Map](assets/w13_ai043_kitchen_esdf_nav.png) | ![Week 13 AI043 Fisheye Discovery](assets/w13_ai043_kitchen_fisheye_discovery.png) |
+
+> ⚡ **一键复现 Week 13 ~ Week 15 零改代码跨资产闭环与 V100 多原语通才训练**：
+> ```bash
+> conda activate embodied-mac
+> # 1) 零改代码编译任意 .blend 或 OpenUSD .usda 静态场景（自动提取 ESDF / 出生点 / 桌面 / 原生静物 STL）
+> /Applications/Blender.app/Contents/MacOS/Blender --background --python sim/universal_scene_compiler.py -- \
+>   --input /path/to/world.usda --out_dir assets_compiled/my_scene --scene_name my_scene
+>
+> # 2) Week 13/15：零真值出生点 160° 鱼眼视觉发现 → ESDF 导航 → 40D Local-ESDF 双环零穿模自迭代 → Blender 视频
+> python sim/w13_zero_handcode_scene_agent.py \
+>   --compiled_scene assets_compiled/usd_3fo4_studio \
+>   --source_asset /path/to/world.usda \
+>   --object_query "storage box" \
+>   --init_residual_ckpt checkpoints/w13_ai043_kitchen_local_esdf_residual.pt \
+>   --spawn_seed 1 --outer_rounds 2 --tag w15 \
+>   --export_blend /path/to/output_G1.blend --render_blender_video
+>
+> # 3) Week 14：V100 32GB 2,048 并发分层通才多原语训练 & Mac 严格直立零样本 4 原语评测
+> python train/w14_train_generalist_mjwarp.py --mjcf assets_robots/g1_description/g1_23dof.xml \
+>   --gait_bank motion_prior/g1_ai4anim_gait_bank_v2.npz --omni_onnx checkpoints/g1_23dof_omni_nsm_v5_mjwarp.onnx --num_envs 2048 --iterations 110
+> python sim/w14_generalist_multi_primitive_eval.py --onnx checkpoints/g1_23dof_w14_generalist_mjwarp.onnx --trials 8
+> ```
+
+---
 
 ### Week 12 场景自适应零穿模闭环（Milestone 17）：物理硬约束 + VLM 外环语义 Critic 驱动 Residual PPO + 抓握真实 Blender 原生陶瓷碗
 

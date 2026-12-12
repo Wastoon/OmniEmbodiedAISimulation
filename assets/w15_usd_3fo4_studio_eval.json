@@ -1,0 +1,246 @@
+{
+  "tag": "w15",
+  "scene_name": "usd_3fo4_studio",
+  "source_format": "usd",
+  "target_object": {
+    "id": "box_actor_0032_001",
+    "category": "Box",
+    "blender_name": "Box_Actor_0032.001",
+    "size_m": [
+      0.2995,
+      0.2679,
+      0.2303
+    ],
+    "mass_kg": 1.18,
+    "affordance": "bimanual_carry"
+  },
+  "visual_discovery": {
+    "discovered": true,
+    "est_pos_3d": [
+      6.011043071746826,
+      -1.2152539491653442,
+      0.9460434913635254
+    ],
+    "gt_pos_3d": [
+      5.884315490722656,
+      -1.3488836288452148,
+      0.8351500034332275
+    ],
+    "discovery_err_cm": 18.42,
+    "confidence": 0.2875,
+    "scan_steps": 64,
+    "backend": "Fisheye160+SigLIP(mps)"
+  },
+  "round0": {
+    "succeeded": true,
+    "placement_err_cm": 7.55,
+    "max_penetration_mm": 0.0,
+    "collision_steps": 0,
+    "min_chair_clearance_m": 0.344
+  },
+  "final": {
+    "succeeded": true,
+    "placement_err_cm": 7.55,
+    "max_penetration_mm": 0.0,
+    "collision_steps": 0,
+    "min_chair_clearance_m": 0.344,
+    "torque_rms_Nm": 7.26
+  },
+  "multi_spawn_benchmark": [
+    {
+      "spawn_seed": 0,
+      "spawn_xy": [
+        6.775,
+        -2.518
+      ],
+      "spawn_yaw": -1.915,
+      "succeeded": false,
+      "placement_err_cm": 36.13,
+      "max_penetration_mm": 0.0,
+      "collision_steps": 0,
+      "min_chair_clearance_m": 0.382
+    },
+    {
+      "spawn_seed": 1,
+      "spawn_xy": [
+        7.085,
+        -2.496
+      ],
+      "spawn_yaw": 0.554,
+      "succeeded": true,
+      "placement_err_cm": 7.55,
+      "max_penetration_mm": 0.0,
+      "collision_steps": 0,
+      "min_chair_clearance_m": 0.344
+    },
+    {
+      "spawn_seed": 2,
+      "spawn_xy": [
+        6.75,
+        -2.915
+      ],
+      "spawn_yaw": -0.307,
+      "succeeded": true,
+      "placement_err_cm": 8.05,
+      "max_penetration_mm": 0.0,
+      "collision_steps": 0,
+      "min_chair_clearance_m": 0.358
+    }
+  ],
+  "rounds": [
+    {
+      "round": 0,
+      "physics": {
+        "success_rate": 1.0,
+        "survival_rate": 1.0,
+        "mean_return": 321.42,
+        "max_penetration_mm": 0.0,
+        "mean_collision_steps": 0.0,
+        "max_impulse_N": 0.0,
+        "min_chair_clearance_m": 0.344,
+        "mean_torque_rms_Nm": 7.26,
+        "mean_placement_err_cm": 7.55
+      },
+      "ppo": {
+        "ppo_pi_loss": 0.0,
+        "ppo_vf_loss": 0.0,
+        "ppo_entropy": 0.0,
+        "ppo_approx_kl": 0.0,
+        "sil_mse": 0.0
+      },
+      "vlm_critic": {
+        "round_idx": 0,
+        "backend": "SigLIP+Qwen2.5-0.5B(mps)",
+        "latency_ms": 1512.6,
+        "semantic_completion": 8.5,
+        "physical_plausibility": 10.0,
+        "interaction_naturalness": 7.25,
+        "overall_score": 8.71,
+        "reward_hacking_detected": true,
+        "siglip_visual_scores": {
+          "visual_upright": 0.5,
+          "visual_grasp": 0.4,
+          "visual_clean_clearance": 0.85,
+          "raw_pos_carry": 0.0,
+          "raw_neg_collision_fall": 0.0
+        },
+        "attribution": "torque_and_clearance_refinement: Placement succeeded but refining margin (+0.344 m) & torque (7.3 Nm).",
+        "recommendation": "Tighten torque smoothness and obstacle margin to polish naturalness.",
+        "next_weights": {
+          "w_task": 3.5,
+          "w_grasp": 2.5,
+          "w_pen": 5.0,
+          "w_col": 3.5,
+          "w_clearance": 2.5,
+          "w_tau": 0.052000000000000005,
+          "w_smooth": 0.75,
+          "clearance_margin_m": 0.22
+        },
+        "converged": false
+      }
+    },
+    {
+      "round": 1,
+      "physics": {
+        "success_rate": 0.0,
+        "survival_rate": 0.0,
+        "mean_return": 39.4,
+        "max_penetration_mm": 0.0,
+        "mean_collision_steps": 0.0,
+        "max_impulse_N": 0.0,
+        "min_chair_clearance_m": 0.172,
+        "mean_torque_rms_Nm": 8.41,
+        "mean_placement_err_cm": 170.62
+      },
+      "ppo": {
+        "ppo_pi_loss": -0.0477,
+        "ppo_vf_loss": 4334.9649,
+        "ppo_entropy": 5.7932,
+        "ppo_approx_kl": 0.0092,
+        "sil_mse": 0.00015
+      },
+      "vlm_critic": {
+        "round_idx": 1,
+        "backend": "SigLIP+Qwen2.5-0.5B(mps)",
+        "latency_ms": 1502.3,
+        "semantic_completion": 0.8,
+        "physical_plausibility": 4.5,
+        "interaction_naturalness": 2.75,
+        "overall_score": 2.58,
+        "reward_hacking_detected": true,
+        "siglip_visual_scores": {
+          "visual_upright": 0.5,
+          "visual_grasp": 0.4,
+          "visual_clean_clearance": 0.85,
+          "raw_pos_carry": 0.0,
+          "raw_neg_collision_fall": 0.0
+        },
+        "attribution": "native_object_grasp_or_delivery_gap: Success rate 0% on 'box (Box_Actor_0032.001)' (placement_err=170.6 cm).",
+        "recommendation": "Boost bilateral grasp width/lift shaping and delivery task reward to prevent slip on non-box native geometry.",
+        "next_weights": {
+          "w_task": 4.7250000000000005,
+          "w_grasp": 3.875,
+          "w_pen": 5.0,
+          "w_col": 3.5,
+          "w_clearance": 2.5,
+          "w_tau": 0.052000000000000005,
+          "w_smooth": 0.75,
+          "clearance_margin_m": 0.22
+        },
+        "converged": false
+      }
+    },
+    {
+      "round": 2,
+      "physics": {
+        "success_rate": 1.0,
+        "survival_rate": 1.0,
+        "mean_return": 442.99,
+        "max_penetration_mm": 0.0,
+        "mean_collision_steps": 0.0,
+        "max_impulse_N": 0.0,
+        "min_chair_clearance_m": 0.277,
+        "mean_torque_rms_Nm": 7.69,
+        "mean_placement_err_cm": 3.21
+      },
+      "ppo": {
+        "ppo_pi_loss": -0.0593,
+        "ppo_vf_loss": 3213.4208,
+        "ppo_entropy": 5.7515,
+        "ppo_approx_kl": 0.0052,
+        "sil_mse": 0.00013
+      },
+      "vlm_critic": {
+        "round_idx": 2,
+        "backend": "SigLIP+Qwen2.5-0.5B(mps)",
+        "latency_ms": 1564.6,
+        "semantic_completion": 8.5,
+        "physical_plausibility": 10.0,
+        "interaction_naturalness": 7.25,
+        "overall_score": 8.71,
+        "reward_hacking_detected": true,
+        "siglip_visual_scores": {
+          "visual_upright": 0.5,
+          "visual_grasp": 0.4,
+          "visual_clean_clearance": 0.85,
+          "raw_pos_carry": 0.0,
+          "raw_neg_collision_fall": 0.0
+        },
+        "attribution": "torque_and_clearance_refinement: Placement succeeded but refining margin (+0.277 m) & torque (7.7 Nm).",
+        "recommendation": "Tighten torque smoothness and obstacle margin to polish naturalness.",
+        "next_weights": {
+          "w_task": 4.7250000000000005,
+          "w_grasp": 3.875,
+          "w_pen": 5.0,
+          "w_col": 3.5,
+          "w_clearance": 2.5,
+          "w_tau": 0.06760000000000001,
+          "w_smooth": 0.9375,
+          "clearance_margin_m": 0.22
+        },
+        "converged": false
+      }
+    }
+  ],
+  "wandb_url": null
+}
