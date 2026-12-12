@@ -33,7 +33,7 @@ def _sanitize(name: str) -> str:
     return s[:48] or "obj"
 
 
-def _world_bbox(objs: list[bpy.types.Object]) -> tuple[np.ndarray, np.ndarray]:
+def _world_bbox(objs: list[bpy.types.Object], unit_scale: float = 1.0) -> tuple[np.ndarray, np.ndarray]:
     pts = []
     for o in objs:
         if o.type != "MESH" or o.data is None or len(o.data.vertices) == 0:
@@ -41,14 +41,14 @@ def _world_bbox(objs: list[bpy.types.Object]) -> tuple[np.ndarray, np.ndarray]:
         mw = o.matrix_world
         for corner in o.bound_box:
             w = mw @ mathutils.Vector(corner)
-            pts.append((w.x, w.y, w.z))
+            pts.append((w.x * unit_scale, w.y * unit_scale, w.z * unit_scale))
     if not pts:
         return np.zeros(3), np.zeros(3)
     arr = np.asarray(pts, dtype=np.float64)
     return arr.min(axis=0), arr.max(axis=0)
 
 
-def _actor_group_key(obj: bpy.types.Object, is_usd: bool) -> tuple[str, str]:
+def _actor_group_key(obj: bpy.types.Object, is_usd: bool, unit_scale: float = 1.0) -> tuple[str, str]:
     chain = []
     p = obj
     while p is not None:
@@ -73,13 +73,35 @@ def _actor_group_key(obj: bpy.types.Object, is_usd: bool) -> tuple[str, str]:
         ("Cabinet", r"cabinet|shelf|wardrobe|bookcase|cupboard|fridge|stove|oven"),
         ("Bowl", r"bowl|pot|pan|plate|dish"),
         ("Bag", r"paper_bag|bag|sack|basket|crate|box|case"),
-        ("Canister", r"container|canister|jar|bottle|cup|mug|vase|jug|kettle"),
+        ("Bottle", r"bottle|wine|liquor|flask|decanter"),
+        ("Cup", r"glass|goblet|mug|cup|tumbler"),
+        ("Vase", r"vase|flower|bouquet"),
+        ("Sculpture", r"sculpture|statue|figurine"),
+        ("Canister", r"container|canister|jar|jug|kettle"),
         ("Book", r"book|magazine|notebook"),
-        ("Tree", r"tree|plant|bush|flower"),
+        ("Tree", r"tree|plant|bush|foliage"),
         ("Toy", r"toy|horse|rocking|doll|plush|ball"),
+        ("Prop", r"\bprop\b|props"),
     ]:
         if re.search(pat, full):
             return cat, obj.name
+    if "furniture" in col_names:
+        mn, mx = _world_bbox([obj], unit_scale=unit_scale)
+        sz = mx - mn
+        area = float(sz[0] * sz[1])
+        if (0.52 <= sz[2] <= 1.12) and area >= 0.75 and min(sz[0], sz[1]) >= 0.50:
+            return "Table", obj.name
+        if (0.40 <= sz[2] <= 1.25) and (0.10 <= area < 0.75):
+            return "Chair", obj.name
+    if "building" in col_names:
+        mn, mx = _world_bbox([obj], unit_scale=unit_scale)
+        sz = mx - mn
+        area = float(sz[0] * sz[1])
+        if area > 10.0 and sz[2] < 0.70 and mx[2] <= 0.25:
+            return "Floor", obj.name
+        if mn[2] > 2.2:
+            return "Ceiling", obj.name
+        return "Wall", obj.name
     return "Misc", obj.name
 
 
@@ -88,11 +110,12 @@ def _export_group_stl(
     out_stl: Path,
     center_origin: bool = False,
     floor_z: float = 0.0,
+    unit_scale: float = 1.0,
 ) -> tuple[np.ndarray, np.ndarray, int]:
     """Ultra-fast pure-NumPy Binary STL exporter (handles 2M+ USD/Blender triangles in < 1s without DECIMATE hang!)."""
     import struct
 
-    mn, mx = _world_bbox(objs)
+    mn, mx = _world_bbox(objs, unit_scale=unit_scale)
     center = 0.5 * (mn + mx)
     depsgraph = bpy.context.evaluated_depsgraph_get()
 
@@ -115,7 +138,7 @@ def _export_group_stl(
         me.vertices.foreach_get("co", coords)
         verts = coords.reshape(-1, 3)
         mw = np.asarray(o.matrix_world, dtype=np.float64)
-        vw = verts @ mw[:3, :3].T + mw[:3, 3]
+        vw = (verts @ mw[:3, :3].T + mw[:3, 3]) * unit_scale
         if center_origin:
             vw -= center
         elif abs(floor_z) > 1e-4:
@@ -184,6 +207,7 @@ def _rasterize_triangle_band_into_grid(
     z_max_g: np.ndarray,
     z_band_lo: float = 0.05,
     z_band_hi: float = 1.68,
+    unit_scale: float = 1.0,
 ) -> int:
     """Exact triangle-mesh rasterization across z in [0.05 m, 1.68 m] into 2D occupancy + height grids.
 
@@ -210,7 +234,7 @@ def _rasterize_triangle_band_into_grid(
         me.vertices.foreach_get("co", coords)
         verts = coords.reshape(-1, 3)
         mw = np.asarray(o.matrix_world, dtype=np.float64)
-        verts_w = verts @ mw[:3, :3].T + mw[:3, 3]
+        verts_w = (verts @ mw[:3, :3].T + mw[:3, 3]) * unit_scale
         verts_w[:, 2] -= floor_z
 
         # Quick AABB reject if entire mesh is above head or flat floor/carpet
@@ -463,9 +487,9 @@ def _compute_esdf_from_occ(
                 cand_pts.append((float(esdf[ix, iy]), float(xs[ix]), float(ys[iy])))
     cand_pts.sort(reverse=True)
     for clr, sx, sy in cand_pts:
-        if all(math.hypot(sx - px, sy - py) >= 0.70 for px, py, _ in spawns):
+        if all(math.hypot(sx - px, sy - py) >= 0.90 for px, py, _ in spawns):
             spawns.append([round(sx, 3), round(sy, 3), round(clr, 3)])
-        if len(spawns) >= 28:
+        if len(spawns) >= 64:
             break
 
     return {
@@ -571,23 +595,28 @@ def main() -> None:
 
     scene_name = args.scene_name or _sanitize(in_path.parent.name if in_path.stem in ("world", "start") else in_path.stem)
 
+    # Detect native Blender unit scale (e.g. AI55_002.blend uses centimeters: scale_length = 0.01 -> 100 BU = 1.0 m!)
+    unit_scale = float(getattr(bpy.context.scene.unit_settings, "scale_length", 1.0)) if not is_usd else 1.0
+    if not (1e-4 <= unit_scale <= 10.0):
+        unit_scale = 1.0
+
     # 1. Group all visible mesh objects by semantic actor
     groups: dict[tuple[str, str], list[bpy.types.Object]] = {}
     for o in bpy.data.objects:
         if o.type != "MESH" or o.hide_render:
             continue
-        k = _actor_group_key(o, is_usd=is_usd)
+        k = _actor_group_key(o, is_usd=is_usd, unit_scale=unit_scale)
         groups.setdefault(k, []).append(o)
 
     # 2. Auto-detect true floor height `floor_z` & room XY envelope
     floor_candidates = []
     all_low_z = []
     for (cat, _), objs in groups.items():
-        mn, mx = _world_bbox(objs)
+        mn, mx = _world_bbox(objs, unit_scale=unit_scale)
         sz = mx - mn
         area = float(sz[0] * sz[1])
         all_low_z.append(float(mn[2]))
-        if (cat == "Floor" or (area > 6.0 and sz[2] < 0.25 and mn[2] < 0.5)) and area > 2.5:
+        if (cat == "Floor" or (area > 6.0 and sz[2] < 0.70 and mn[2] < 0.5 and mx[2] <= 0.30)) and area > 2.5:
             floor_candidates.append((area, float(mx[2]), mn, mx))
 
     if floor_candidates:
@@ -603,23 +632,23 @@ def main() -> None:
     if float(room_max_xy[0] - room_min_xy[0]) > 14.0 or float(room_max_xy[1] - room_min_xy[1]) > 14.0:
         pts = []
         for (cat, _), objs in groups.items():
-            if cat in ("Table", "Chair", "Stool", "Cabinet", "Bed", "Box", "Bowl", "Canister", "Bag"):
-                mn, mx = _world_bbox(objs)
+            if cat in ("Table", "Chair", "Stool", "Cabinet", "Bed", "Box", "Bowl", "Canister", "Bag", "Bottle", "Vase", "Prop"):
+                mn, mx = _world_bbox(objs, unit_scale=unit_scale)
                 pts.append(0.5 * (mn[:2] + mx[:2]))
         if len(pts) >= 4:
             pa = np.array(pts)
-            room_min_xy = np.min(pa, axis=0) - 1.2
-            room_max_xy = np.max(pa, axis=0) + 1.2
+            room_min_xy = np.min(pa, axis=0) - 1.5
+            room_max_xy = np.max(pa, axis=0) + 1.5
 
     print(
-        f"=== COMPILING v2 FULL-MESH SCENE '{scene_name}' ({len(groups)} actors, floor_z={floor_z:.3f}m, "
+        f"=== COMPILING v2 FULL-MESH SCENE '{scene_name}' ({len(groups)} actors, unit_scale={unit_scale}, floor_z={floor_z:.3f}m, "
         f"bounds=[{room_min_xy[0]:.2f}..{room_max_xy[0]:.2f}] x [{room_min_xy[1]:.2f}..{room_max_xy[1]:.2f}]) ===",
         flush=True,
     )
 
     # 3. FULL-SCENE TRIANGLE-MESH VOXELIZATION (Zero skipped walls, fences, trees, or chairs!)
-    nx = max(20, min(400, int(math.ceil((room_max_xy[0] - room_min_xy[0]) / args.esdf_res)) + 1))
-    ny = max(20, min(400, int(math.ceil((room_max_xy[1] - room_min_xy[1]) / args.esdf_res)) + 1))
+    nx = max(20, min(450, int(math.ceil((room_max_xy[0] - room_min_xy[0]) / args.esdf_res)) + 1))
+    ny = max(20, min(450, int(math.ceil((room_max_xy[1] - room_min_xy[1]) / args.esdf_res)) + 1))
     occ = np.zeros((nx, ny), dtype=bool)
     z_min_g = np.full((nx, ny), 9.9, dtype=np.float32)
     z_max_g = np.full((nx, ny), 0.0, dtype=np.float32)
@@ -630,7 +659,7 @@ def main() -> None:
     z_max_g[0, :] = 1.65; z_max_g[-1, :] = 1.65; z_max_g[:, 0] = 1.65; z_max_g[:, -1] = 1.65
 
     FLOOR_SKIP_CATS = {"Floor", "Ceiling", "Carpet", "Downlights", "Chandelier", "DecorativePendant"}
-    PROP_CATS = {"Bowl", "Bag", "Canister", "Box", "Case", "Cup", "DiningPlate", "Book", "Toy", "Ornament", "Towel"}
+    PROP_CATS = {"Bowl", "Bag", "Canister", "Box", "Case", "Cup", "DiningPlate", "Book", "Toy", "Ornament", "Towel", "Bottle", "Vase", "Sculpture", "Prop"}
     TABLE_CATS = {"Table", "Cabinet"}
 
     surfaces: list[dict[str, Any]] = []
@@ -642,7 +671,7 @@ def main() -> None:
 
     tot_samples = 0
     for (cat, act), objs in groups.items():
-        mn, mx = _world_bbox(objs)
+        mn, mx = _world_bbox(objs, unit_scale=unit_scale)
         mn_z = float(mn[2] - floor_z)
         mx_z = float(mx[2] - floor_z)
         sz = np.array([mx[0] - mn[0], mx[1] - mn[1], mx_z - mn_z], dtype=np.float64)
@@ -653,23 +682,21 @@ def main() -> None:
         min_xy = float(min(sz[0], sz[1]))
 
         # PURE-GEOMETRY filter: NEVER skip a `Ceiling`-parented vertical column (e.g. z=0..3.3m)!
-        # `_rasterize_triangle_band_into_grid` slices ONLY triangles intersecting z in [0.05, 1.68]m,
-        # so overhead ceiling slabs (z=3.0m) produce 0 voxels while floor-to-ceiling columns are 100% solid!
         is_pure_floor = (mx_z < 0.06) or (cat in {"Floor", "Carpet"} and mx_z < 0.08)
         is_above_head = mn_z > 1.72
 
         if not is_pure_floor and not is_above_head:
             # RASTERIZE EVERY SINGLE REAL MESH (walls, columns, fences, trees, chairs, tables, counters, toys)!
             tot_samples += _rasterize_triangle_band_into_grid(
-                objs, floor_z, room_min_xy, args.esdf_res, occ, z_min_g, z_max_g
+                objs, floor_z, room_min_xy, args.esdf_res, occ, z_min_g, z_max_g, unit_scale=unit_scale
             )
 
         if is_above_head or cat in FLOOR_SKIP_CATS or cat in ("Wall", "WallDesign", "Door", "Window", "WallStickers", "DecorativePainting"):
             arch_meshes.extend(objs)
             continue
 
-        # Support surfaces (tables / counters / cabinets of ergonomic top height)
-        is_table_geom = (0.42 <= mx_z <= 0.96) and (mn_z <= 0.15) and (area >= 0.22) and (min_xy >= 0.32) and (max_xy <= 3.6)
+        # Support surfaces (tables / counters / islands / bars of ergonomic top height 0.42..1.08 m)
+        is_table_geom = (0.42 <= mx_z <= 1.08) and (mn_z <= 0.18) and (area >= 0.22) and (min_xy >= 0.32) and (max_xy <= 4.4)
         if (cat in TABLE_CATS and is_table_geom) or (is_table_geom and area >= 0.55 and cat not in ("Chair", "Stool", "Bed")):
             surfaces.append({
                 "id": _sanitize(act),
@@ -683,12 +710,17 @@ def main() -> None:
             })
             furn_vis_meshes.extend(objs)
 
-        # Native interactive objects (TRUE IN-SITU coordinates preserved!)
-        is_prop_size = (0.07 <= max_xy <= 0.45) and (0.06 <= sz[2] <= 0.45) and (0.05 <= min_xy <= 0.40)
+        # Native interactive objects (TRUE IN-SITU coordinates preserved! NOT baked into room_furniture.stl so ZERO ghost duplicates!)
+        is_prop_size = (0.06 <= max_xy <= 0.45) and (0.06 <= sz[2] <= 0.48) and (0.05 <= min_xy <= 0.40)
         is_prop_z = (-0.03 <= mn_z <= 1.25)
         if is_prop_size and is_prop_z and (cat in PROP_CATS or (cat == "Misc" and mn_z >= 0.35)):
-            erg_score = 10.0 - abs(max_xy - 0.22) * 16.0 - abs(mn_z - 0.72) * 3.5 + (2.5 if cat in ("Bowl", "Box", "Canister", "Cup", "Bag", "Toy") else 0.0)
-            affordance = "in_situ_pick_carry" if (0.42 <= mn_z <= 1.05 and max_xy <= 0.32) else ("in_situ_push" if mn_z < 0.12 else "touch_inspect")
+            erg_score = (
+                10.0
+                - abs(max_xy - 0.22) * 14.0
+                - abs(mn_z - 0.72) * 3.0
+                + (2.8 if cat in ("Bowl", "Box", "Canister", "Cup", "Bag", "Toy", "Bottle", "Vase", "Sculpture", "Prop") else 0.0)
+            )
+            affordance = "in_situ_pick_carry" if (0.42 <= mn_z <= 1.08 and max_xy <= 0.36) else ("in_situ_push" if mn_z < 0.12 else "touch_inspect")
             vol = float(sz[0] * sz[1] * sz[2])
             est_mass = round(float(np.clip(0.35 + vol * 45.0, 0.25, 1.35)), 2)
             rgba_map = {
@@ -697,6 +729,10 @@ def main() -> None:
                 "Canister": [0.85, 0.88, 0.84, 1.0],
                 "Box": [0.76, 0.48, 0.28, 1.0],
                 "Cup": [0.22, 0.56, 0.82, 1.0],
+                "Bottle": [0.18, 0.42, 0.24, 1.0],
+                "Vase": [0.88, 0.64, 0.46, 1.0],
+                "Sculpture": [0.84, 0.72, 0.38, 1.0],
+                "Prop": [0.86, 0.58, 0.36, 1.0],
                 "Toy": [0.88, 0.34, 0.28, 1.0],
                 "Book": [0.24, 0.42, 0.68, 1.0],
             }
@@ -719,7 +755,6 @@ def main() -> None:
                 },
                 objs,
             ))
-            furn_vis_meshes.extend(objs)
             continue
 
         # Record EVERY non-trivial room actor as a semantic landmark (so user can refer to tree, rocking horse, bunny chair, cabinet, island, etc.!)
@@ -780,38 +815,48 @@ def main() -> None:
     interactive_cands.sort(key=lambda x: (1 if x[1]["approach"]["reachable"] else 0, x[0]), reverse=True)
 
     selected_objs: list[dict[str, Any]] = []
+    selected_bpy_ids: set[int] = set()
     seen_cats: dict[str, int] = {}
     for _, meta_o, objs in interactive_cands:
         cat = meta_o["category"]
         if seen_cats.get(cat, 0) >= 4 and len(selected_objs) >= 8:
+            furn_vis_meshes.extend(objs)
             continue
         stl_rel = f"objects/{meta_o['id']}.stl"
         if args.skip_existing_stls and (out_dir / stl_rel).exists():
             n_tris = 1000
         else:
-            _, _, n_tris = _export_group_stl(objs, out_dir / stl_rel, center_origin=True, floor_z=floor_z)
+            _, _, n_tris = _export_group_stl(objs, out_dir / stl_rel, center_origin=True, floor_z=floor_z, unit_scale=unit_scale)
         if n_tris == 0:
             continue
         meta_o["stl"] = stl_rel
         meta_o["triangles"] = n_tris
         selected_objs.append(meta_o)
+        for o in objs:
+            selected_bpy_ids.add(id(o))
         seen_cats[cat] = seen_cats.get(cat, 0) + 1
         if len(selected_objs) >= args.max_interactive:
             break
+    # Keep unselected interactive candidates in static room_furniture.stl so they stay visible, while
+    # selected interactive_objects are mounted individually (ZERO ghost duplicates when picked up!).
+    for _, meta_o, objs in interactive_cands:
+        if all(id(o) not in selected_bpy_ids for o in objs):
+            furn_vis_meshes.extend(objs)
 
-    # 7. Export lightweight visual STLs for MuJoCo rendering (full architecture + furniture)
+    # 7. Export lightweight visual STLs for MuJoCo rendering (full architecture + static furniture only!)
     arch_tris = 0
     furn_tris = 0
     if arch_meshes and not (args.skip_existing_stls and (out_dir / "room_shell.stl").exists()):
-        _, _, arch_tris = _export_group_stl(arch_meshes, out_dir / "room_shell.stl", center_origin=False, floor_z=floor_z)
+        _, _, arch_tris = _export_group_stl(arch_meshes, out_dir / "room_shell.stl", center_origin=False, floor_z=floor_z, unit_scale=unit_scale)
     if furn_vis_meshes and not (args.skip_existing_stls and (out_dir / "room_furniture.stl").exists()):
-        _, _, furn_tris = _export_group_stl(furn_vis_meshes, out_dir / "room_furniture.stl", center_origin=False, floor_z=floor_z)
+        _, _, furn_tris = _export_group_stl(furn_vis_meshes, out_dir / "room_furniture.stl", center_origin=False, floor_z=floor_z, unit_scale=unit_scale)
 
     compiled = {
         "schema_version": "universal_scene_v2_fullmesh",
         "scene_name": scene_name,
         "source_file": in_path.name,
         "source_format": "usd" if is_usd else "blend",
+        "unit_scale": unit_scale,
         "floor_z_original": round(floor_z, 4),
         "room_bounds_xy": {
             "min": [round(float(room_min_xy[0]), 3), round(float(room_min_xy[1]), 3)],

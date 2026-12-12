@@ -90,61 +90,78 @@ def main() -> None:
     obj_bname = str(tr["object_blender_name"][0]) if "object_blender_name" in tr else ""
     obj_rgba = tuple(float(x) for x in tr["object_rgba"]) if "object_rgba" in tr else (0.8, 0.8, 0.8, 1.0)
     floor_z = float(tr["floor_z_original"][0])
+    unit_scale = float(tr["unit_scale"][0]) if "unit_scale" in tr else 1.0
+    if not (1e-4 <= unit_scale <= 10.0):
+        unit_scale = 1.0
+    inv_u = 1.0 / unit_scale
     T = int(body_pos.shape[0])
 
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    # 1. Load source scene non-destructively!
     ext = src.suffix.lower()
-    if ext == ".blend":
-        with bpy.data.libraries.load(str(src), link=True) as (data_from, data_to):
-            data_to.collections = list(data_from.collections)
-        for col in data_to.collections:
-            if col is not None:
-                scene.collection.children.link(col)
-    elif ext in (".usda", ".usd", ".usdc"):
-        bpy.ops.wm.usd_import(filepath=str(src))
-        # Normalize Omniverse RTX / USD lights (physical candela units blow out Blender EEVEE Next!)
-        for obj_l in list(bpy.data.objects):
-            if obj_l.type == "LIGHT":
-                obj_l.hide_render = True
-                obj_l.hide_viewport = True
-                if obj_l.data is not None:
-                    obj_l.data.energy = 0.0
-        # Ensure balanced studio world + gentle HDRI exposure
-        world = bpy.data.worlds.new("Universal_Studio_World")
-        scene.world = world
-        world.use_nodes = True
-        nt = world.node_tree
-        bg = nt.nodes.get("Background")
-        hdrs = list(src.parent.glob("*.hdr"))
-        if hdrs and bg:
-            env = nt.nodes.new("ShaderNodeTexEnvironment")
-            env.image = bpy.data.images.load(str(hdrs[0]))
-            nt.links.new(env.outputs["Color"], bg.inputs["Color"])
-            bg.inputs["Strength"].default_value = 0.35
-        elif bg:
-            bg.inputs["Color"].default_value = (0.86, 0.88, 0.92, 1.0)
-            bg.inputs["Strength"].default_value = 0.55
-        if hasattr(scene, "view_settings"):
-            scene.view_settings.view_transform = "AgX"
-            scene.view_settings.exposure = -0.35
+    opened_direct_blend = False
+    if ext == ".blend" and no_synth:
+        # Open a working copy directly so we can move the REAL original PBR object (ZERO ghost duplicate!)
+        # Original `src` is NEVER modified; output is written to `out_blend`!
+        bpy.ops.wm.open_mainfile(filepath=str(src))
+        opened_direct_blend = True
+        scene = bpy.context.scene
+        # Re-read native unit_scale in case trajectory was from an older compile
+        native_us = float(getattr(scene.unit_settings, "scale_length", 1.0))
+        if 1e-4 <= native_us <= 10.0:
+            unit_scale = native_us
+            inv_u = 1.0 / unit_scale
     else:
-        raise ValueError(f"Unsupported asset format: {ext}")
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        scene = bpy.context.scene
+        if ext == ".blend":
+            with bpy.data.libraries.load(str(src), link=True) as (data_from, data_to):
+                data_to.collections = list(data_from.collections)
+            for col in data_to.collections:
+                if col is not None:
+                    scene.collection.children.link(col)
+        elif ext in (".usda", ".usd", ".usdc"):
+            bpy.ops.wm.usd_import(filepath=str(src))
+            # Normalize Omniverse RTX / USD lights (physical candela units blow out Blender EEVEE Next!)
+            for obj_l in list(bpy.data.objects):
+                if obj_l.type == "LIGHT":
+                    obj_l.hide_render = True
+                    obj_l.hide_viewport = True
+                    if obj_l.data is not None:
+                        obj_l.data.energy = 0.0
+            world = bpy.data.worlds.new("Universal_Studio_World")
+            scene.world = world
+            world.use_nodes = True
+            nt = world.node_tree
+            bg = nt.nodes.get("Background")
+            hdrs = list(src.parent.glob("*.hdr"))
+            if hdrs and bg:
+                env = nt.nodes.new("ShaderNodeTexEnvironment")
+                env.image = bpy.data.images.load(str(hdrs[0]))
+                nt.links.new(env.outputs["Color"], bg.inputs["Color"])
+                bg.inputs["Strength"].default_value = 0.35
+            elif bg:
+                bg.inputs["Color"].default_value = (0.86, 0.88, 0.92, 1.0)
+                bg.inputs["Strength"].default_value = 0.55
+            if hasattr(scene, "view_settings"):
+                scene.view_settings.view_transform = "AgX"
+                scene.view_settings.exposure = -0.35
+        else:
+            raise ValueError(f"Unsupported asset format: {ext}")
 
-    # Set timeline AFTER usd_import (which resets frame_start/frame_end to 0..0!)
+    # Set timeline AFTER import/open
     scene.render.fps = 25
     scene.frame_start = 1
     scene.frame_end = T
 
-    # Add clean interior fill lighting (softer for USD rooms which already have light bounce)
-    l_data = bpy.data.lights.new("G1_Studio_AreaLight", type="AREA")
-    l_data.energy = 90.0 if ext in (".usda", ".usd", ".usdc") else 240.0
-    l_data.size = 2.4
-    l_obj = bpy.data.objects.new("G1_Studio_AreaLight", l_data)
+    # Add interior fill lighting only when scene lacks native architectural lighting
+    existing_lights = [o for o in bpy.data.objects if o.type == "LIGHT" and not o.hide_render]
     mid_xy = 0.5 * (ta_pos[:2] + tb_pos[:2])
-    l_obj.location = (float(mid_xy[0]), float(mid_xy[1]), floor_z + 2.35)
-    scene.collection.objects.link(l_obj)
+    if not opened_direct_blend or len(existing_lights) < 2:
+        l_data = bpy.data.lights.new("G1_Studio_AreaLight", type="AREA")
+        l_data.energy = (90.0 if ext in (".usda", ".usd", ".usdc") else 240.0)
+        l_data.size = 2.4 * inv_u
+        l_obj = bpy.data.objects.new("G1_Studio_AreaLight", l_data)
+        l_obj.location = (float(mid_xy[0]) * inv_u, float(mid_xy[1]) * inv_u, (floor_z + 2.35) * inv_u)
+        scene.collection.objects.link(l_obj)
 
     # 2. Import 24-link Unitree G1 + 160-deg Fisheye Visor
     g1_col = bpy.data.collections.new("Unitree_G1_Agent")
@@ -161,20 +178,23 @@ def main() -> None:
     empties: dict[str, bpy.types.Object] = {}
     for bname in body_names:
         emp = bpy.data.objects.new(f"G1_{bname}", None)
-        emp.empty_display_size = 0.03; emp.rotation_mode = "QUATERNION"
+        emp.empty_display_size = 0.03 * inv_u; emp.rotation_mode = "QUATERNION"
         g1_col.objects.link(emp); empties[bname] = emp
         for gi, ginfo in enumerate(body_geoms.get(bname, [])):
             sf = meshdir / mesh_files.get(ginfo["mesh"], "")
             if not sf.exists():
                 continue
             mobj = _import_stl(sf, f"G1_{bname}_{gi}", g1_col)
-            mobj.parent = emp; mobj.location = ginfo["pos"]
+            mobj.parent = emp
+            mobj.location = [v * inv_u for v in ginfo["pos"]]
+            mobj.scale = (inv_u, inv_u, inv_u)
             mobj.rotation_mode = "QUATERNION"; mobj.rotation_quaternion = ginfo["quat"]
             mobj.data.materials.append(mat_dark if sum(ginfo["rgba"][:3]) < 1.2 else mat_silver)
         if bname == "torso_link":
             bpy.ops.mesh.primitive_cube_add(size=1.0)
             vo = bpy.context.active_object; vo.name = "G1_Fisheye160_Visor"
-            vo.scale = (0.050, 0.104, 0.036); vo.location = (0.095, 0.0, 0.445)
+            vo.scale = (0.050 * inv_u, 0.104 * inv_u, 0.036 * inv_u)
+            vo.location = (0.095 * inv_u, 0.0, 0.445 * inv_u)
             vo.data.materials.append(mat_visor)
             for c in list(vo.users_collection): c.objects.unlink(vo)
             g1_col.objects.link(vo); vo.parent = emp
@@ -205,38 +225,76 @@ def main() -> None:
             prop_col.objects.link(st)
 
     obj_act = None
-    if has_det and obj_stl is not None and obj_stl.exists():
-        # Hide static duplicate in original scene if editable (USD import) so only the dynamic native object moves!
+    if has_det:
+        # ZERO-GHOST NATIVE MOVEMENT: When editable (.blend opened directly OR USD imported),
+        # directly reparent & animate the REAL original PBR-textured Blender object(s)!
+        native_matches: list[bpy.types.Object] = []
         if obj_bname:
-            for o in list(bpy.data.objects):
-                if obj_bname.lower() in o.name.lower() or (o.parent and obj_bname.lower() in o.parent.name.lower()):
-                    try:
-                        o.hide_render = True; o.hide_viewport = True
-                    except Exception:
-                        pass
-        obj_act = _import_stl(obj_stl, "Interactive_Native_Object", prop_col)
-        obj_act.data.materials.append(mat_obj)
-        obj_act.rotation_mode = "QUATERNION"
+            exact = bpy.data.objects.get(obj_bname)
+            if exact is not None and exact.type == "MESH":
+                native_matches.append(exact)
+            else:
+                for o in list(bpy.data.objects):
+                    if o.type == "MESH" and (obj_bname.lower() in o.name.lower() or (o.parent and obj_bname.lower() in o.parent.name.lower())):
+                        native_matches.append(o)
 
-    # 4. Keyframe all 24 G1 links + optional in-situ native object at 25 FPS (shifted back by floor_z!)
+        if native_matches and (opened_direct_blend or ext in (".usda", ".usd", ".usdc")):
+            # Compute original bbox center in Blender units so frame-1 alignment is 0.00 mm exact!
+            pts_bu = []
+            for o in native_matches:
+                mw = o.matrix_world
+                for corner in o.bound_box:
+                    w = mw @ mathutils.Vector(corner)
+                    pts_bu.append((w.x, w.y, w.z))
+            arr_bu = np.asarray(pts_bu, dtype=np.float64)
+            orig_c_bu = 0.5 * (arr_bu.min(axis=0) + arr_bu.max(axis=0))
+
+            pivot = bpy.data.objects.new("G1_Moved_Native_Obj_Pivot", None)
+            pivot.empty_display_size = 0.08 * inv_u
+            pivot.location = tuple(float(v) for v in orig_c_bu)
+            pivot.rotation_mode = "QUATERNION"
+            pivot.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+            prop_col.objects.link(pivot)
+            bpy.context.view_layer.update()
+            inv_piv = pivot.matrix_world.inverted()
+            for o in native_matches:
+                saved_mw = o.matrix_world.copy()
+                o.parent = pivot
+                o.matrix_parent_inverse = inv_piv
+                o.matrix_world = saved_mw
+            obj_act = pivot
+            print(
+                f"=== ZERO-GHOST NATIVE BIND: animating REAL PBR object(s) {[o.name for o in native_matches]} "
+                f"(orig_center_bu={[round(float(v), 2) for v in orig_c_bu]}, unit_scale={unit_scale}) ===",
+                flush=True,
+            )
+        elif obj_stl is not None and obj_stl.exists():
+            obj_act = _import_stl(obj_stl, "Interactive_Native_Object", prop_col)
+            obj_act.scale = (inv_u, inv_u, inv_u)
+            obj_act.data.materials.append(mat_obj)
+            obj_act.rotation_mode = "QUATERNION"
+
+    # 4. Keyframe all 24 G1 links + real native object at 25 FPS (shifted by floor_z and scaled by 1/unit_scale!)
     z_off = np.array([0.0, 0.0, floor_z], dtype=np.float32)
     for f_i in range(T):
         fr = f_i + 1
         for bi, bname in enumerate(body_names):
             emp = empties[bname]
-            emp.location = (body_pos[f_i, bi] + z_off).tolist()
+            emp.location = ((body_pos[f_i, bi] + z_off) * inv_u).tolist()
             emp.rotation_quaternion = body_quat[f_i, bi].tolist()
             emp.keyframe_insert(data_path="location", frame=fr)
             emp.keyframe_insert(data_path="rotation_quaternion", frame=fr)
         if obj_act is not None:
-            obj_act.location = (box_pos[f_i] + z_off).tolist()
+            obj_act.location = ((box_pos[f_i] + z_off) * inv_u).tolist()
             obj_act.rotation_quaternion = box_quat[f_i].tolist()
             obj_act.keyframe_insert(data_path="location", frame=fr)
             obj_act.keyframe_insert(data_path="rotation_quaternion", frame=fr)
 
-    # 5. Raycast-Verified Interior Studio Showcase / Dynamic Follow Camera (zero hardcoded coords, zero wall occlusion!)
+    # 5. Raycast-Verified Interior Studio Showcase / Dynamic Follow Camera (unit_scale-aware, zero wall occlusion!)
     cam_data = bpy.data.cameras.new("Universal_StudioCam")
     cam_data.lens = 22.0
+    cam_data.clip_start = 0.05 * inv_u
+    cam_data.clip_end = 400.0 * inv_u
     cam_obj = bpy.data.objects.new("Universal_StudioCam", cam_data)
     g1_col.objects.link(cam_obj)
     scene.camera = cam_obj
@@ -245,48 +303,47 @@ def main() -> None:
     traj_span = float(np.linalg.norm(np.max(pelvis_traj, axis=0) - np.min(pelvis_traj, axis=0)))
     depsgraph = bpy.context.evaluated_depsgraph_get()
 
-    def _pick_clear_cam(look_pt: mathutils.Vector, pref_angle: float, radii: tuple[float, ...], cam_z: float) -> tuple[mathutils.Vector, float]:
+    def _pick_clear_cam(look_pt_m: mathutils.Vector, pref_angle: float, radii_m: tuple[float, ...], cam_z_m: float) -> tuple[mathutils.Vector, float]:
         best_c = None
         best_s = -1e9
-        for radius in radii:
+        look_bu = look_pt_m * inv_u
+        for radius in radii_m:
             for k in range(16):
                 ang = pref_angle + k * (2.0 * math.pi / 16.0)
-                cand = mathutils.Vector((
-                    float(look_pt.x + radius * math.cos(ang)),
-                    float(look_pt.y + radius * math.sin(ang)),
-                    cam_z,
+                cand_m = mathutils.Vector((
+                    float(look_pt_m.x + radius * math.cos(ang)),
+                    float(look_pt_m.y + radius * math.sin(ang)),
+                    cam_z_m,
                 ))
-                vec = cand - look_pt
-                dist = vec.length
+                cand_bu = cand_m * inv_u
+                vec = cand_bu - look_bu
                 vdir = vec.normalized()
-                # Check 3-ray bundle (center + left/right +/-0.35m) so walls/tree trunks never clip into foreground edges!
                 side = mathutils.Vector((-vdir.y, vdir.x, 0.0))
                 if side.length > 1e-4:
                     side.normalize()
                 clear_los = True
-                for off_s in (0.0, -0.35, 0.35):
-                    p_a = look_pt + vdir * 0.45 + side * (off_s * 0.35)
-                    p_b = cand + side * off_s
+                for off_s in (0.0, -0.35 * inv_u, 0.35 * inv_u):
+                    p_a = look_bu + vdir * (0.45 * inv_u) + side * (off_s * 0.35)
+                    p_b = cand_bu + side * off_s
                     rv = p_b - p_a
-                    hit, _, _, _, _, _ = scene.ray_cast(depsgraph, p_a, rv.normalized(), distance=max(0.2, rv.length - 0.15))
+                    hit, _, _, _, _, _ = scene.ray_cast(depsgraph, p_a, rv.normalized(), distance=max(0.2 * inv_u, rv.length - 0.15 * inv_u))
                     if hit:
                         clear_los = False
                         break
-                h_down, h_dloc, _, _, _, _ = scene.ray_cast(depsgraph, cand, mathutils.Vector((0.0, 0.0, -1.0)), distance=3.2)
-                above_floor = h_down and (abs(h_dloc.z - floor_z) < 1.25)
+                h_down, h_dloc, _, _, _, _ = scene.ray_cast(depsgraph, cand_bu, mathutils.Vector((0.0, 0.0, -1.0)), distance=3.2 * inv_u)
+                above_floor = h_down and (abs(h_dloc.z - floor_z * inv_u) < 1.25 * inv_u)
                 ang_diff = abs(math.atan2(math.sin(ang - pref_angle), math.cos(ang - pref_angle)))
                 score = (100.0 if clear_los else -100.0) + (40.0 if above_floor else -40.0) - 8.0 * ang_diff + 3.0 * radius
                 if score > best_s:
                     best_s = score
-                    best_c = cand
+                    best_c = cand_bu
             if best_s > 125.0:
                 break
         if best_c is None:
-            best_c = mathutils.Vector((float(look_pt.x + 2.0), float(look_pt.y - 1.6), cam_z))
+            best_c = mathutils.Vector((float(look_pt_m.x + 2.0), float(look_pt_m.y - 1.6), cam_z_m)) * inv_u
         return best_c, best_s
 
-    if no_synth and traj_span > 2.4:
-        # Dynamic smooth raycast-verified interior follow-cam for long cross-room Zero-Synthetic tasks!
+    if no_synth and traj_span > 2.0:
         scene.frame_set(1)
         depsgraph = bpy.context.evaluated_depsgraph_get()
         cur_ang = -0.75
@@ -298,20 +355,21 @@ def main() -> None:
             kframes.append(T - 1)
         for fi in kframes:
             px, py = float(pelvis_traj[fi, 0]), float(pelvis_traj[fi, 1])
-            look_now = mathutils.Vector((px, py, floor_z + 0.90))
-            cand, _ = _pick_clear_cam(look_now, cur_ang, (2.35, 1.90, 1.55), floor_z + 1.85)
-            cur_ang = math.atan2(cand.y - look_now.y, cand.x - look_now.x)
+            look_m = mathutils.Vector((px, py, floor_z + 0.90))
+            look_bu = look_m * inv_u
+            cand_bu, _ = _pick_clear_cam(look_m, cur_ang, (2.45, 1.95, 1.55), floor_z + 1.85)
+            cur_ang = math.atan2(cand_bu.y - look_bu.y, cand_bu.x - look_bu.x)
             if smooth_cam is None:
-                smooth_cam = cand.copy()
-                smooth_look = look_now.copy()
+                smooth_cam = cand_bu.copy()
+                smooth_look = look_bu.copy()
             else:
-                smooth_cam = smooth_cam.lerp(cand, 0.42)
-                smooth_look = smooth_look.lerp(look_now, 0.55)
+                smooth_cam = smooth_cam.lerp(cand_bu, 0.42)
+                smooth_look = smooth_look.lerp(look_bu, 0.55)
             cam_obj.location = smooth_cam
             cam_obj.rotation_euler = (smooth_look - smooth_cam).to_track_quat("-Z", "Y").to_euler()
             cam_obj.keyframe_insert(data_path="location", frame=fi + 1)
             cam_obj.keyframe_insert(data_path="rotation_euler", frame=fi + 1)
-        print(f"=== AUTO-CAMERA (DYNAMIC FOLLOW): span={traj_span:.2f}m keyframes={len(kframes)} ===", flush=True)
+        print(f"=== AUTO-CAMERA (DYNAMIC FOLLOW): span={traj_span:.2f}m keyframes={len(kframes)} unit_scale={unit_scale} ===", flush=True)
     else:
         base_z = float(np.mean(box_pos[:15, 2]))
         lifted = np.where(box_pos[:, 2] > base_z + 0.06)[0]
@@ -319,35 +377,12 @@ def main() -> None:
         scene.frame_set(hero_f)
         depsgraph = bpy.context.evaluated_depsgraph_get()
         traj_mid = np.mean(pelvis_traj, axis=0) if no_synth else 0.5 * (mid_xy + np.mean(pelvis_traj, axis=0))
-        look = mathutils.Vector((float(traj_mid[0]), float(traj_mid[1]), floor_z + 0.85))
-        look_start = mathutils.Vector((float(pelvis_traj[0, 0]), float(pelvis_traj[0, 1]), floor_z + 0.90))
-        look_end = mathutils.Vector((float(pelvis_traj[-1, 0]), float(pelvis_traj[-1, 1]), floor_z + 0.90))
-        fwd_b = np.array([math.cos(tb_yaw), math.sin(tb_yaw)])
-        pref_ang = math.atan2(-fwd_b[1] + fwd_b[0] * 0.35, -fwd_b[0] - fwd_b[1] * 0.35)
-        best_cam, best_score = None, -1e9
-        for radius in (2.55, 2.15, 1.80):
-            for k in range(16):
-                ang = pref_ang + k * (2.0 * math.pi / 16.0)
-                cand = mathutils.Vector((float(look.x + radius * math.cos(ang)), float(look.y + radius * math.sin(ang)), floor_z + 1.85))
-                ok_all = True
-                for lp in (look, look_start, look_end):
-                    rv = cand - lp
-                    hit, _, _, _, _, _ = scene.ray_cast(depsgraph, lp + rv.normalized() * 0.35, rv.normalized(), distance=max(0.2, rv.length - 0.25))
-                    if hit:
-                        ok_all = False
-                        break
-                h_down, h_dloc, _, _, _, _ = scene.ray_cast(depsgraph, cand, mathutils.Vector((0.0, 0.0, -1.0)), distance=3.2)
-                above_floor = h_down and (abs(h_dloc.z - floor_z) < 1.25)
-                sc = (150.0 if ok_all else -100.0) + (40.0 if above_floor else -40.0) + 4.0 * radius
-                if sc > best_score:
-                    best_score = sc; best_cam = cand
-            if best_score > 180.0:
-                break
-        if best_cam is None:
-            best_cam = mathutils.Vector((float(look.x + 2.0), float(look.y - 1.6), floor_z + 1.82))
+        look_m = mathutils.Vector((float(traj_mid[0]), float(traj_mid[1]), floor_z + 0.85))
+        look_bu = look_m * inv_u
+        best_cam, best_score = _pick_clear_cam(look_m, -0.85, (2.55, 2.15, 1.80), floor_z + 1.85)
         cam_obj.location = best_cam
-        cam_obj.rotation_euler = (look - best_cam).to_track_quat("-Z", "Y").to_euler()
-        print(f"=== AUTO-CAMERA: loc={[round(v, 2) for v in best_cam]} look={[round(v, 2) for v in look]} score={best_score:.1f} ===", flush=True)
+        cam_obj.rotation_euler = (look_bu - best_cam).to_track_quat("-Z", "Y").to_euler()
+        print(f"=== AUTO-CAMERA: loc_bu={[round(v, 2) for v in best_cam]} look_bu={[round(v, 2) for v in look_bu]} score={best_score:.1f} ===", flush=True)
 
     out_blend = Path(args.out_blend).expanduser().resolve()
     out_blend.parent.mkdir(parents=True, exist_ok=True)

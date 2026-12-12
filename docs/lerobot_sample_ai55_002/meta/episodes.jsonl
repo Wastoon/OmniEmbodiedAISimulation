@@ -1,0 +1,1 @@
+{"episode_index": 0, "tasks": ["找到咖啡桌上的花瓶摆件，避开所有扶手椅和高脚凳把它搬到另一张咖啡桌上放稳，然后走到中岛吧台旁边摸一下再挥挥手"], "length": 1441, "keyframes": 60, "scene_name": "ai55_002_lounge_v2", "robot": "unitree_g1_29dof_inspire_5finger", "physics_audit": {"survived": true, "succeeded": true, "pen_mm": 0.0, "cols": 0}, "vlm_zero_privilege_total_dets": 341, "llm_polished_verified_captions": 3}

@@ -1,0 +1,223 @@
+{
+  "codebase_version": "v2.1-omni-embodied",
+  "robot_type": "unitree_g1_29dof_inspire_5finger",
+  "fps": 25,
+  "keyframe_hz": 2.0,
+  "total_episodes": 1,
+  "total_frames": 1441,
+  "total_keyframes": 60,
+  "chunks_size": 1000,
+  "data_path": "data/chunk-{episode_chunk:03d}/episode_{episode_index:06d}.parquet",
+  "video_path": "videos/chunk-{episode_chunk:03d}/{video_key}/episode_{episode_index:06d}.mp4",
+  "features": {
+    "observation.state": {
+      "dtype": "float32",
+      "shape": [
+        41
+      ],
+      "names": [
+        "left_hip_pitch_joint",
+        "left_hip_roll_joint",
+        "left_hip_yaw_joint",
+        "left_knee_joint",
+        "left_ankle_pitch_joint",
+        "left_ankle_roll_joint",
+        "right_hip_pitch_joint",
+        "right_hip_roll_joint",
+        "right_hip_yaw_joint",
+        "right_knee_joint",
+        "right_ankle_pitch_joint",
+        "right_ankle_roll_joint",
+        "waist_yaw_joint",
+        "waist_roll_joint",
+        "waist_pitch_joint",
+        "left_shoulder_pitch_joint",
+        "left_shoulder_roll_joint",
+        "left_shoulder_yaw_joint",
+        "left_elbow_joint",
+        "left_wrist_roll_joint",
+        "left_wrist_pitch_joint",
+        "left_wrist_yaw_joint",
+        "right_shoulder_pitch_joint",
+        "right_shoulder_roll_joint",
+        "right_shoulder_yaw_joint",
+        "right_elbow_joint",
+        "right_wrist_roll_joint",
+        "right_wrist_pitch_joint",
+        "right_wrist_yaw_joint",
+        "L_thumb_proximal_yaw_joint",
+        "L_thumb_proximal_pitch_joint",
+        "L_index_proximal_joint",
+        "L_middle_proximal_joint",
+        "L_ring_proximal_joint",
+        "L_pinky_proximal_joint",
+        "R_thumb_proximal_yaw_joint",
+        "R_thumb_proximal_pitch_joint",
+        "R_index_proximal_joint",
+        "R_middle_proximal_joint",
+        "R_ring_proximal_joint",
+        "R_pinky_proximal_joint"
+      ]
+    },
+    "observation.velocity": {
+      "dtype": "float32",
+      "shape": [
+        41
+      ],
+      "names": [
+        "left_hip_pitch_joint",
+        "left_hip_roll_joint",
+        "left_hip_yaw_joint",
+        "left_knee_joint",
+        "left_ankle_pitch_joint",
+        "left_ankle_roll_joint",
+        "right_hip_pitch_joint",
+        "right_hip_roll_joint",
+        "right_hip_yaw_joint",
+        "right_knee_joint",
+        "right_ankle_pitch_joint",
+        "right_ankle_roll_joint",
+        "waist_yaw_joint",
+        "waist_roll_joint",
+        "waist_pitch_joint",
+        "left_shoulder_pitch_joint",
+        "left_shoulder_roll_joint",
+        "left_shoulder_yaw_joint",
+        "left_elbow_joint",
+        "left_wrist_roll_joint",
+        "left_wrist_pitch_joint",
+        "left_wrist_yaw_joint",
+        "right_shoulder_pitch_joint",
+        "right_shoulder_roll_joint",
+        "right_shoulder_yaw_joint",
+        "right_elbow_joint",
+        "right_wrist_roll_joint",
+        "right_wrist_pitch_joint",
+        "right_wrist_yaw_joint",
+        "L_thumb_proximal_yaw_joint",
+        "L_thumb_proximal_pitch_joint",
+        "L_index_proximal_joint",
+        "L_middle_proximal_joint",
+        "L_ring_proximal_joint",
+        "L_pinky_proximal_joint",
+        "R_thumb_proximal_yaw_joint",
+        "R_thumb_proximal_pitch_joint",
+        "R_index_proximal_joint",
+        "R_middle_proximal_joint",
+        "R_ring_proximal_joint",
+        "R_pinky_proximal_joint"
+      ]
+    },
+    "action": {
+      "dtype": "float32",
+      "shape": [
+        41
+      ],
+      "names": [
+        "left_hip_pitch_joint",
+        "left_hip_roll_joint",
+        "left_hip_yaw_joint",
+        "left_knee_joint",
+        "left_ankle_pitch_joint",
+        "left_ankle_roll_joint",
+        "right_hip_pitch_joint",
+        "right_hip_roll_joint",
+        "right_hip_yaw_joint",
+        "right_knee_joint",
+        "right_ankle_pitch_joint",
+        "right_ankle_roll_joint",
+        "waist_yaw_joint",
+        "waist_roll_joint",
+        "waist_pitch_joint",
+        "left_shoulder_pitch_joint",
+        "left_shoulder_roll_joint",
+        "left_shoulder_yaw_joint",
+        "left_elbow_joint",
+        "left_wrist_roll_joint",
+        "left_wrist_pitch_joint",
+        "left_wrist_yaw_joint",
+        "right_shoulder_pitch_joint",
+        "right_shoulder_roll_joint",
+        "right_shoulder_yaw_joint",
+        "right_elbow_joint",
+        "right_wrist_roll_joint",
+        "right_wrist_pitch_joint",
+        "right_wrist_yaw_joint",
+        "L_thumb_proximal_yaw_joint",
+        "L_thumb_proximal_pitch_joint",
+        "L_index_proximal_joint",
+        "L_middle_proximal_joint",
+        "L_ring_proximal_joint",
+        "L_pinky_proximal_joint",
+        "R_thumb_proximal_yaw_joint",
+        "R_thumb_proximal_pitch_joint",
+        "R_index_proximal_joint",
+        "R_middle_proximal_joint",
+        "R_ring_proximal_joint",
+        "R_pinky_proximal_joint"
+      ]
+    },
+    "observation.images.third_person": {
+      "dtype": "video",
+      "shape": [
+        384,
+        640,
+        3
+      ]
+    },
+    "observation.images.head_fisheye": {
+      "dtype": "video",
+      "shape": [
+        384,
+        384,
+        3
+      ],
+      "fov_deg": 160.0,
+      "projection": "equidistant"
+    },
+    "observation.images.chest_fisheye": {
+      "dtype": "video",
+      "shape": [
+        256,
+        256,
+        3
+      ],
+      "fov_deg": 160.0,
+      "projection": "equidistant"
+    },
+    "observation.depth.head_fisheye": {
+      "dtype": "float16",
+      "shape": [
+        384,
+        384
+      ],
+      "unit": "meters"
+    },
+    "observation.normal.head_fisheye": {
+      "dtype": "float16",
+      "shape": [
+        384,
+        384,
+        3
+      ]
+    },
+    "observation.flow.head_fisheye": {
+      "dtype": "float16",
+      "shape": [
+        384,
+        384,
+        2
+      ]
+    },
+    "observation.segmentation.head_fisheye": {
+      "dtype": "uint16",
+      "shape": [
+        384,
+        384
+      ]
+    }
+  },
+  "renderer": "SAPIEN 3.0.3 Vulkan PBR (V100, shader_pack=default)",
+  "grounding": "IDEA-Research/grounding-dino-tiny + google/siglip-base-patch16-224 (100% Zero-Privilege RGB-D)",
+  "captioning": "Geometry-Guided 3D Scene Graph + Qwen/Qwen2.5-1.5B-Instruct Polishing + Deterministic Consistency Verifier"
+}

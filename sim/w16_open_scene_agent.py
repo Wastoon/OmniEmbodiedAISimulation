@@ -36,18 +36,23 @@ from w16_generalist_scene_controller import UniversalGeneralistExecutor  # noqa:
 # Bilingual open-vocabulary concept aliases for resolving arbitrary Chinese/English object & landmark queries
 SEMANTIC_ALIASES: list[tuple[list[str], list[str], str]] = [
     (["摇木马", "木马", "rocking horse", "horse"], ["toy"], "largest_toy"),
-    (["大树", "树", "绿植", "tree", "plant"], ["greenplants", "tree"], "any"),
-    (["兔耳椅", "椅子", "餐椅", "凳子", "chair", "stool"], ["chair", "stool"], "any"),
+    (["大树", "盆栽", "绿植", "植物", "树", "potted plant", "tree", "plant"], ["greenplants", "tree", "plant"], "any"),
+    (["红酒瓶", "酒瓶", "瓶子", "酒", "wine bottle", "bottle"], ["bottle"], "any"),
+    (["高脚杯", "红酒杯", "酒杯", "水杯", "杯子", "wine glass", "glass", "cup", "mug"], ["cup", "glass"], "any"),
+    (["花瓶", "鲜花", "花束", "插花", "花", "vase", "flower"], ["vase", "prop"], "vase"),
+    (["雕塑", "雕像", "摆件", "装饰品", "艺术品", "sculpture", "statue", "prop"], ["sculpture", "prop"], "prop"),
+    (["中岛吧台", "中岛", "岛台", "吧台", "酒台", "bar island", "island", "bar counter", "bar", "counter"], ["table", "cabinet"], "bar_island"),
+    (["高脚凳", "吧台凳", "吧椅", "bar stool", "stool"], ["stool", "chair"], "any"),
+    (["扶手椅", "沙发椅", "兔耳椅", "椅子", "餐椅", "凳子", "armchair", "chair", "sofa"], ["chair", "stool"], "any"),
     (["白碗", "陶瓷碗", "料理碗", "碗", "bowl"], ["bowl"], "bowl"),
     (["牛皮纸袋", "纸袋", "袋子", "paper bag", "bag"], ["bag", "paper_bag"], "bag"),
     (["咖啡壶", "摩卡壶", "coffee", "moka", "pot"], ["moka", "coffee", "bowl"], "moka"),
     (["收纳罐", "罐子", "蜂蜜罐", "canister", "jar", "container"], ["canister", "container", "jar"], "any"),
     (["纸箱", "箱子", "储物箱", "盒子", "box", "crate"], ["box", "crate"], "any"),
-    (["水杯", "杯子", "cup", "mug"], ["cup"], "any"),
     (["盘子", "餐盘", "plate"], ["diningplate", "plate"], "any"),
     (["书本", "书", "book"], ["book"], "any"),
     (["玩具", "toy"], ["toy"], "any"),
-    (["椭圆桌", "餐桌", "桌子", "桌台", "table", "desk"], ["table", "am_138_039"], "table"),
+    (["咖啡桌", "小圆桌", "圆桌", "椭圆桌", "餐桌", "桌子", "桌台", "cafe table", "coffee table", "table", "desk"], ["table", "am_138_039"], "table"),
     (["书柜", "储物柜", "柜子", "cabinet", "shelf"], ["cabinet"], "any"),
     (["床", "bed"], ["bed"], "any"),
     (["时钟", "闹钟", "clock"], ["clock"], "any"),
@@ -85,8 +90,8 @@ def resolve_scene_entity(
     require_match: bool = False,
 ) -> dict[str, Any] | None:
     """Resolve an arbitrary Chinese/English phrase to the best reachable in-situ scene entity."""
-    # Strip avoidance clauses ("避开所有餐椅", "绕开障碍物", "avoid all chairs") so obstacle names don't hijack target resolution!
-    q = re.sub(r"(避开|绕开|躲避|不要碰|不要撞|avoid|dodge)[^，,。\.；;]*(，|,|。|；|走过去|过去|把|去|and|to)?", " ", query.lower()).strip()
+    # Strip avoidance clauses ("避开所有餐椅", "绕开障碍物", "avoid all chairs") non-greedily so target after "去/走到/找/把/，" is preserved!
+    q = re.sub(r"(?:避开|绕开|躲避|不要碰|不要撞|avoid|dodge)[^，,。\.；;]*?(?:，|,|。|；|走过去|走到|走去|走向|过去|来到|找到|找|把|去|and|to|$)", " ", query.lower()).strip()
     ents = [e for e in _all_scene_entities(scene) if e.get("approach", {}).get("reachable", False) and e["id"] != exclude_id]
     if not ents:
         return None
@@ -139,9 +144,17 @@ def resolve_scene_entity(
                     score += 3.0
             elif hint == "moka" and "moka" in text:
                 score += 14.0
+            elif hint == "bar_island":
+                if e["_kind"] == "surface":
+                    top_z = float(e.get("top_z", 0.72))
+                    score += 14.0 + (12.0 if top_z >= 0.85 else 0.0) + float(e.get("area_m2", 0.5)) * 2.5
             elif hint == "table":
                 if e["_kind"] == "surface":
-                    score += 12.0 + float(e.get("area_m2", 0.5)) * 2.5
+                    top_z = float(e.get("top_z", 0.72))
+                    score += 12.0 + (14.0 if 0.52 <= top_z <= 0.82 else 0.0) + float(e.get("area_m2", 0.5)) * 2.0
+            elif hint in ("vase", "prop"):
+                if e["_kind"] == "interactive":
+                    score += 10.0 + (4.0 if 0.55 <= float(e.get("z_min", 0.0)) <= 1.05 else 0.0)
         # Prefer high-clearance reachable objects
         score += float(e["approach"].get("stand_clearance_m", 0.0)) * 3.0
         if anchor_xy is not None:
@@ -155,73 +168,129 @@ def resolve_scene_entity(
     return best_e
 
 
-def parse_open_instruction(prompt: str, scene: dict[str, Any], use_llm: bool = True) -> dict[str, Any]:
-    """Parse arbitrary Chinese/English natural-language instruction into an open-scene action plan.
+def _split_compound_clauses(prompt: str) -> list[str]:
+    """Split multi-step compound Chinese/English instructions into ordered sequential clauses.
 
-    Correctly distinguishes:
-      - Standalone expressive skills ("挥挥手", "深蹲", "打太极", "打拳") -> executes IN PLACE!
-      - Relative locomotion ("往前走", "左转", "右转", "转身") -> executes safely with ESDF guard!
-      - Scene entity navigation / touch / in-situ pick-carry-place -> resolves ONLY real matched targets!
+    Preserves single-clause carry phrases like "找到纸箱，避开家具把它搬到椭圆桌上放稳" intact,
+    while cleanly splitting on sequential connectors ("然后", "接着", "之后", "随后", "最后", ";",
+    "再 + <action verb>", "then", "next", "after that", "and then", "finally").
     """
-    p_low = prompt.lower().strip()
+    txt = prompt.strip()
+    if not txt:
+        return []
+    # Split on explicit sequential connectors first
+    primary_pat = (
+        r"(?:[，,。；;\s]*(?:然后|紧接着|接着|之后|随后|最后|并且再|并再)[，,\s]*)"
+        r"|(?:[;；]+)"
+        r"|(?:\s*(?:,|and)?\s*\b(?:and then|after that|then|next|finally)\b[,\s]*)"
+    )
+    parts = [s.strip(" ，,。；;") for s in re.split(primary_pat, txt, flags=re.IGNORECASE) if s and s.strip(" ，,。；;")]
+
+    # Second pass: split intra-clause "再<verb>" (e.g. "走过去摸一下再挥挥手" -> ["走过去摸一下", "挥挥手"])
+    action_re = r"(?:[，,\s]*再)(?=(?:走|找|去|把|搬|拿|抓|摸|触碰|碰|看|观察|检查|巡视|左转|右转|转|往|向|挥|深蹲|蹲|打|做|停))"
+    clauses: list[str] = []
+    for seg in parts:
+        sub = [s.strip(" ，,。；;") for s in re.split(action_re, seg) if s and s.strip(" ，,。；;")]
+        clauses.extend(sub)
+    return clauses or [txt]
+
+
+def _parse_single_clause(
+    clause: str,
+    scene: dict[str, Any],
+    last_entity: dict[str, Any] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+    """Parse one sequential clause into open-scene primitive actions."""
+    p_low = clause.lower().strip()
     actions: list[dict[str, Any]] = []
-    llm_backend = "OpenScenePlanner(ZeroSynthetic)"
+    cur_ent = last_entity
 
-    # Detect explicit expressive skills requested standalone or at the end
-    trailing_skills: list[str] = []
+    # Detect explicit expressive skills in this clause
+    clause_skills: list[str] = []
     if any(k in p_low for k in ("挥挥手", "挥手", "打招呼", "wave", "greet", "say hi")):
-        trailing_skills.append("ai4anim_wave")
+        clause_skills.append("ai4anim_wave")
     if any(k in p_low for k in ("深蹲", "蹲下", "squat")):
-        trailing_skills.append("kimodo_squat")
+        clause_skills.append("kimodo_squat")
     if any(k in p_low for k in ("打拳", "出拳", "拳击", "punch", "box")):
-        trailing_skills.append("kimodo_punch")
+        clause_skills.append("kimodo_punch")
     if any(k in p_low for k in ("太极", "taiji")):
-        trailing_skills.append("hybrik_taiji")
+        clause_skills.append("hybrik_taiji")
 
-    # Detect intent class: Pick-Carry-Place vs Touch vs Relative Move/Turn vs Scene-Entity Navigation
-    is_carry = any(k in p_low for k in ("搬", "拿", "抓", "放", "carry", "pick", "move", "bring", "place"))
-    is_touch = any(k in p_low for k in ("摸", "触碰", "碰", "拍", "touch", "tap", "pat", "reach"))
-    is_rel_turn_l = any(k in p_low for k in ("左转", "向左", "turn left"))
-    is_rel_turn_r = any(k in p_low for k in ("右转", "向右", "turn right"))
-    is_rel_turn_back = any(k in p_low for k in ("向后转", "转身", "转一圈", "turn around"))
-    is_rel_fwd = any(k in p_low for k in ("往前走", "向前走", "前进", "直走", "走两步", "walk forward", "go forward", "step forward"))
+    # Strip expressive-skill phrases before entity/intent matching so "再挥挥手" doesn't trigger bogus entity match
+    p_clean = re.sub(r"(挥挥手|挥手|打招呼|深蹲|蹲下|打拳|出拳|拳击|打一段太极|打太极|太极|wave|greet|squat|punch|taiji)", " ", p_low).strip()
+
+    is_carry = any(k in p_clean for k in ("搬到", "拿到", "放到", "移动到", "搬", "拿", "抓", "carry", "pick", "bring", "relocate"))
+    is_touch = any(k in p_clean for k in ("摸", "触碰", "碰", "拍", "touch", "tap", "pat", "reach"))
+    is_inspect = any(k in p_clean for k in ("看一看", "看看", "观察", "检查", "巡视", "查看", "inspect", "look at", "examine", "check"))
+    is_rel_turn_l = any(k in p_clean for k in ("左转", "向左", "turn left"))
+    is_rel_turn_r = any(k in p_clean for k in ("右转", "向右", "turn right"))
+    is_rel_turn_back = any(k in p_clean for k in ("向后转", "转身", "转一圈", "turn around"))
+    is_rel_fwd = any(k in p_clean for k in ("往前走", "向前走", "前进", "直走", "走两步", "walk forward", "go forward", "step forward"))
 
     if is_carry:
-        src_q, dst_q = p_low, "table"
-        for kw in ("搬到", "拿到", "放到", "移动到", "carry to", "move to", "place on", "to the"):
-            if kw in p_low:
-                parts = p_low.split(kw, 1)
+        src_q, dst_q = p_clean, "table"
+        for kw in ("搬到", "拿到", "放到", "移动到", "carry to", "move to", "place on", "put on", "to the"):
+            if kw in p_clean:
+                parts = p_clean.split(kw, 1)
                 src_q = parts[0]
                 dst_q = parts[1]
                 break
-        src_obj = resolve_scene_entity(scene, src_q, prefer_kind="interactive")
+        src_obj = resolve_scene_entity(scene, src_q, prefer_kind="interactive", require_match=True)
+        if src_obj is None:
+            src_obj = resolve_scene_entity(scene, src_q, prefer_kind="interactive")
         surfaces = [s for s in scene.get("surfaces", []) if s.get("approach", {}).get("reachable", False)]
-        dst_surf = resolve_scene_entity(scene, dst_q, prefer_kind="surface", exclude_id=src_obj["id"] if src_obj else None)
-        if dst_surf is None or dst_surf["_kind"] != "surface":
+        # Exclude the source object AND (if user says "另一张"/"other"/"another") exclude the supporting table it already sits on!
+        src_xy = np.array(src_obj["center"][:2]) if src_obj else np.zeros(2)
+        want_other_surf = any(k in dst_q for k in ("另一", "另外", "对面", "旁边那", "another", "other"))
+        excl_surf_id = None
+        if want_other_surf and surfaces and src_obj is not None:
+            nearest_s = min(surfaces, key=lambda s: float(np.linalg.norm(np.array(s["center"][:2]) - src_xy)))
+            if float(np.linalg.norm(np.array(nearest_s["center"][:2]) - src_xy)) < 1.25:
+                excl_surf_id = nearest_s["id"]
+        dst_surf = resolve_scene_entity(
+            scene,
+            dst_q,
+            prefer_kind="surface",
+            exclude_id=excl_surf_id or (src_obj["id"] if src_obj else None),
+            require_match=True,
+        )
+        if dst_surf is None or dst_surf["_kind"] != "surface" or (src_obj is not None and float(np.linalg.norm(np.array(dst_surf["center"][:2]) - src_xy)) < 0.70):
             if surfaces:
-                src_xy = np.array(src_obj["center"][:2]) if src_obj else np.zeros(2)
-                surfaces_far = sorted(surfaces, key=lambda s: (float(np.linalg.norm(np.array(s["center"][:2]) - src_xy)) >= 0.85, s["approach"]["stand_clearance_m"]), reverse=True)
-                dst_surf = dict(surfaces_far[0]); dst_surf["_kind"] = "surface"
+                surfaces_far = sorted(
+                    [s for s in surfaces if s["id"] != excl_surf_id],
+                    key=lambda s: (float(np.linalg.norm(np.array(s["center"][:2]) - src_xy)) >= 0.90, s["approach"]["stand_clearance_m"]),
+                    reverse=True,
+                )
+                if surfaces_far:
+                    dst_surf = dict(surfaces_far[0]); dst_surf["_kind"] = "surface"
         if src_obj is not None:
             actions.append({"action": "explore_find", "entity": src_obj, "query": src_q})
             if dst_surf is not None and src_obj["_kind"] == "interactive":
                 actions.append({"action": "in_situ_pick_carry_place", "entity": src_obj, "dest_surface": dst_surf})
             else:
                 actions.append({"action": "touch_in_situ", "entity": src_obj})
+            cur_ent = src_obj
     elif is_touch:
-        tgt = resolve_scene_entity(scene, p_low, require_match=True) or resolve_scene_entity(scene, p_low)
+        tgt = resolve_scene_entity(scene, p_clean, require_match=True) or cur_ent or resolve_scene_entity(scene, p_clean)
         if tgt is not None:
-            actions.append({"action": "explore_find", "entity": tgt, "query": p_low})
+            actions.append({"action": "explore_find", "entity": tgt, "query": p_clean})
             actions.append({"action": "touch_in_situ", "entity": tgt})
-    else:
-        # Check if user explicitly named a REAL scene entity (e.g. "走到大树旁边", "去餐桌", "找纸箱")
-        tgt = resolve_scene_entity(scene, p_low, require_match=True)
+            cur_ent = tgt
+    elif is_inspect:
+        tgt = resolve_scene_entity(scene, p_clean, require_match=True) or cur_ent
         if tgt is not None:
-            actions.append({"action": "explore_find", "entity": tgt, "query": p_low})
+            actions.append({"action": "explore_find", "entity": tgt, "query": p_clean})
+            actions.append({"action": "inspect_in_situ", "entity": tgt})
+            cur_ent = tgt
+    else:
+        tgt = resolve_scene_entity(scene, p_clean, require_match=True)
+        if tgt is not None:
+            actions.append({"action": "explore_find", "entity": tgt, "query": p_clean})
             actions.append({"action": "navigate_to", "entity": tgt})
+            cur_ent = tgt
         else:
             if is_rel_fwd:
-                m_dist = re.search(r"(\d+(?:\.\d+)?)\s*(?:米|m\b)", p_low)
+                m_dist = re.search(r"(\d+(?:\.\d+)?)\s*(?:米|m\b)", p_clean)
                 dist_m = float(m_dist.group(1)) if m_dist else 1.2
                 actions.append({"action": "relative_walk", "dist_m": float(np.clip(dist_m, 0.4, 3.0))})
             if is_rel_turn_l:
@@ -231,13 +300,35 @@ def parse_open_instruction(prompt: str, scene: dict[str, Any], use_llm: bool = T
             elif is_rel_turn_back:
                 actions.append({"action": "relative_turn", "delta_deg": 180.0})
 
-    for sk in trailing_skills:
+    for sk in clause_skills:
         actions.append({"action": "perform_skill", "clip": sk})
+
+    return actions, cur_ent
+
+
+def parse_open_instruction(prompt: str, scene: dict[str, Any], use_llm: bool = True) -> dict[str, Any]:
+    """Parse arbitrary single- or multi-clause compound Chinese/English instructions into an ordered action plan!
+
+    Supports arbitrarily long chained instructions (e.g.
+      "找到房间里的纸箱，避开所有家具和桌子把它搬到椭圆桌上放稳,然后避开所有兔耳椅和桌子，找到大树旁边的摇木马，走过去摸一下再挥挥手"
+    ) without dropping ANY clause!
+    """
+    clauses = _split_compound_clauses(prompt)
+    actions: list[dict[str, Any]] = []
+    last_ent: dict[str, Any] | None = None
+    for cl in clauses:
+        cl_acts, last_ent = _parse_single_clause(cl, scene, last_entity=last_ent)
+        actions.extend(cl_acts)
 
     if not actions:
         actions.append({"action": "perform_skill", "clip": "ai4anim_wave"})
 
-    return {"prompt": prompt, "backend": llm_backend, "actions": actions}
+    return {
+        "prompt": prompt,
+        "clauses": clauses,
+        "backend": "OpenScenePlannerV2(MultiClause+ZeroSynthetic)",
+        "actions": actions,
+    }
 
 
 class ActiveFrontierVisualExplorer:
@@ -393,8 +484,9 @@ class ActiveFrontierVisualExplorer:
                         best_fr = fxy
                 if best_fr is not None:
                     hops += 1
+                    visited.append(best_fr.copy())
                     print(f"  [Frontier Explore Hop {hops}] Target occluded/far ({dist_now:.2f}m, los={los_now}) -> navigating to frontier {np.round(best_fr, 2)}", flush=True)
-                    executor.walk_esdf_path(best_fr, carry_mode=False, safety_radius_m=0.40, max_s=14.0, viewer_handle=viewer_handle)
+                    executor.walk_esdf_path(best_fr, carry_mode=False, safety_radius_m=0.44, max_s=18.0, viewer_handle=viewer_handle)
                     if executor.fell:
                         break
                 else:
@@ -483,11 +575,13 @@ def run_prompt_episode(
                 break
             atype = act["action"]
             if atype == "explore_find":
+                executor.current_phase = f"explore_find:{act['entity']['id']}"
                 disc_log = explorer.explore_and_discover(
                     executor, act["entity"], act.get("query", prompt), max_frontier_hops=3, viewer_handle=v_handle
                 )
                 step_logs.append({"action": atype, "target": act["entity"]["id"], **{k: v for k, v in disc_log.items() if k not in ("fisheye_rgb", "siglip_crop")}})
             elif atype == "navigate_to":
+                executor.current_phase = f"navigate_to:{act['entity']['id']}"
                 app = act["entity"]["approach"]
                 tgt_c = np.array(act["entity"]["center"], dtype=np.float32)
                 st_safe = executor._safe_stand_xy(np.array(app["stand_xy"], dtype=np.float32), min_clr_m=0.64)
@@ -496,7 +590,22 @@ def run_prompt_episode(
                     st_safe, goal_yaw=fyaw, carry_mode=False, safety_radius_m=0.44, viewer_handle=v_handle
                 )
                 step_logs.append({"action": atype, "target": act["entity"]["id"], **res})
+            elif atype == "inspect_in_situ":
+                executor.current_phase = f"inspect:{act['entity']['id']}"
+                app = act["entity"]["approach"]
+                tgt_c = np.array(act["entity"]["center"], dtype=np.float32)
+                st_safe = executor._safe_stand_xy(np.array(app["stand_xy"], dtype=np.float32), min_clr_m=0.82)
+                fyaw = math.atan2(float(tgt_c[1] - st_safe[1]), float(tgt_c[0] - st_safe[0]))
+                res = executor.walk_esdf_path(
+                    st_safe, goal_yaw=fyaw, carry_mode=False, safety_radius_m=0.46, viewer_handle=v_handle
+                )
+                if not executor.fell:
+                    executor.turn_in_place_to_yaw(fyaw + 0.35, carry_mode=False, max_s=2.0, tol_rad=0.14, viewer_handle=v_handle)
+                    executor.turn_in_place_to_yaw(fyaw - 0.35, carry_mode=False, max_s=2.5, tol_rad=0.14, viewer_handle=v_handle)
+                    executor.turn_in_place_to_yaw(fyaw, carry_mode=False, max_s=2.0, tol_rad=0.14, viewer_handle=v_handle)
+                step_logs.append({"action": atype, "target": act["entity"]["id"], **res})
             elif atype == "relative_walk":
+                executor.current_phase = "relative_walk"
                 pxy = executor.data.qpos[0:2].astype(np.float32)
                 yaw = quat_to_yaw_np(executor.data.qpos[3:7])
                 dist_m = float(act.get("dist_m", 1.2))
@@ -505,14 +614,16 @@ def run_prompt_episode(
                 res = executor.walk_esdf_path(safe_goal, goal_yaw=yaw, carry_mode=False, safety_radius_m=0.44, viewer_handle=v_handle)
                 step_logs.append({"action": atype, "dist_m": dist_m, **res})
             elif atype == "relative_turn":
+                executor.current_phase = "relative_turn"
                 yaw = quat_to_yaw_np(executor.data.qpos[3:7])
                 d_rad = math.radians(float(act.get("delta_deg", 90.0)))
                 executor.turn_in_place_to_yaw(yaw + d_rad, carry_mode=False, max_s=6.0, tol_rad=0.14, viewer_handle=v_handle)
                 step_logs.append({"action": atype, "delta_deg": float(act.get("delta_deg", 90.0)), "survived": not executor.fell})
             elif atype == "touch_in_situ":
+                executor.current_phase = f"touch:{act['entity']['id']}"
                 app = act["entity"]["approach"]
                 tgt_c = np.array(act["entity"]["center"], dtype=np.float32)
-                st_safe = executor._safe_stand_xy(np.array(app["stand_xy"], dtype=np.float32), min_clr_m=0.66)
+                st_safe = executor._safe_stand_xy(np.array(app["stand_xy"], dtype=np.float32), min_clr_m=0.76)
                 fyaw = math.atan2(float(tgt_c[1] - st_safe[1]), float(tgt_c[0] - st_safe[0]))
                 nav = executor.walk_esdf_path(
                     st_safe, goal_yaw=fyaw, carry_mode=False, safety_radius_m=0.44, viewer_handle=v_handle
@@ -520,9 +631,11 @@ def run_prompt_episode(
                 tch = executor.reach_and_touch_in_situ(tgt_c, duration_s=2.0, viewer_handle=v_handle)
                 step_logs.append({"action": atype, "target": act["entity"]["id"], "nav": nav, **tch})
             elif atype == "in_situ_pick_carry_place":
+                executor.current_phase = f"pick_carry_place:{act['entity']['id']}"
                 res = executor.in_situ_pick_and_carry_to_surface(act["entity"], act["dest_surface"], viewer_handle=v_handle)
                 step_logs.append({"action": atype, "target": act["entity"]["id"], "dest": act["dest_surface"]["name"], **res})
             elif atype == "perform_skill":
+                executor.current_phase = f"skill:{act['clip']}"
                 executor.perform_skill(act["clip"], duration_s=2.6, viewer_handle=v_handle)
                 step_logs.append({"action": atype, "clip": act["clip"], "survived": not executor.fell})
         return step_logs, disc_log
@@ -722,6 +835,16 @@ def main() -> None:
                                 st_safe = executor._safe_stand_xy(np.array(app["stand_xy"], dtype=np.float32), min_clr_m=0.64)
                                 fyaw = math.atan2(float(tgt_c[1] - st_safe[1]), float(tgt_c[0] - st_safe[0]))
                                 executor.walk_esdf_path(st_safe, goal_yaw=fyaw, carry_mode=False, safety_radius_m=0.44, viewer_handle=v)
+                            elif atype == "inspect_in_situ":
+                                app = act["entity"]["approach"]
+                                tgt_c = np.array(act["entity"]["center"], dtype=np.float32)
+                                st_safe = executor._safe_stand_xy(np.array(app["stand_xy"], dtype=np.float32), min_clr_m=0.66)
+                                fyaw = math.atan2(float(tgt_c[1] - st_safe[1]), float(tgt_c[0] - st_safe[0]))
+                                executor.walk_esdf_path(st_safe, goal_yaw=fyaw, carry_mode=False, safety_radius_m=0.44, viewer_handle=v)
+                                if not executor.fell:
+                                    executor.turn_in_place_to_yaw(fyaw + 0.35, carry_mode=False, max_s=2.0, tol_rad=0.14, viewer_handle=v)
+                                    executor.turn_in_place_to_yaw(fyaw - 0.35, carry_mode=False, max_s=2.5, tol_rad=0.14, viewer_handle=v)
+                                    executor.turn_in_place_to_yaw(fyaw, carry_mode=False, max_s=2.0, tol_rad=0.14, viewer_handle=v)
                             elif atype == "relative_walk":
                                 pxy = executor.data.qpos[0:2].astype(np.float32)
                                 yaw = quat_to_yaw_np(executor.data.qpos[3:7])

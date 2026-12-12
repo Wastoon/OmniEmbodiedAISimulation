@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**二十一大核心里程碑（Week 1 ~ Week 16 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → 真实 Blender/OpenUSD 资产零硬编码全自动编译 → Week 16 真正意义上的“零自造桌子/零自造障碍箱 + 全场景 100% 三角面体素刚体碰撞 + 多跳前沿视觉主动探索 + 开放中英文自然语言原位交互与终端实时交互模式”）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**二十二大核心里程碑（Week 1 ~ Week 17 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → 真实 Blender/OpenUSD 资产零硬编码全自动编译 → Week 17 全面升级至 `Unitree G1 29-DoF + Inspire 五指灵巧手` + 真实 Adobe `HUMOTO` 4D 重定向 + V100 `mujoco_warp` 纯物理灵巧抓握 RL 收敛 + 零残影原位运动 + V100 SAPIEN 3 Vulkan PBR 多视角 `160°` 鱼眼渲染 + 100% 零特权 `GroundingDINO+SigLIP` 3D 定位 + 几何约束 LLM 润色防幻觉标注 + 规模化 LeRobot v2 / Parquet 多模态数据集与 Rerun `.rrd` 一键可视化”）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -42,10 +42,41 @@
     - **彻底删除所有自造道具（Zero-Synthetic）与全场景三角面体素编译器 v2（`sim/universal_scene_compiler.py`）**：完全移除 `Universal_Prep_Table` 和 `Corridor_Obstacle_Stool`，对场景中每一个进入人形高度带（`z ∈ [0.05, 1.68] m`）的真实三角面（包括墙体、木栅栏、落地弧形柱体、大树、摇木马、全部 8 把餐椅/兔耳椅、橱柜与餐桌，采用纯几何高度切片且不按 `Ceiling` 等名称漏编）在 `0.05 m` 栅格精确体素化并合并为紧致 MuJoCo `contype=32` 刚体碰撞盒（`ai043_kitchen_v2` **`115` 刚体盒**，`usd_3fo4_studio_v2` **`459` 刚体盒**），同时保留全部原生静物与地标的真实原位 3D 坐标；
     - **全向 360° 零漂移平衡控制 + 上肢观测解耦 + 实时全场景 ESDF 碰撞盾（`sim/w16_generalist_scene_controller.py` / `sim/esdf_navigator.py`）**：结合全向 50 Hz RL 主干（`g1_23dof_policy.onnx`，原地转向 100° 漂移仅 `0.09 m`）、上肢操作观测解耦（`dp_rel[13:23] = 0`）、闭环锚点稳姿、自然 90° 屈肘双手怀抱、严格 A* 无穿桌回退与全周宽裕边选点，实现任意多弯道走廊穿梭与原位拾取-搬运-放置-触摸-挥手；
     - **开放词表中英文自然语言解析 + 多跳前沿视觉探索 + 实时 `--interactive --viewer` 对话测试模式（`sim/w16_open_scene_agent.py`）**：支持用户直接输入任意中/英文开放指令（含空间锚点如 `"大树旁边的摇木马"` 与避障从句如 `"避开所有兔耳椅和桌子"`），目标遮挡/超距时自主规划前沿视点并结合 `160°` 鱼眼 + `SigLIP` 锁定目标；跨两套真实静态房间 3 项完全不同指令盲测达成 **`3/3 (100%)` 直立存活、`3/3 (100%)` 任务成功、`3/3 (100%)` 全场景 `0.00 mm` 穿模 / `0` 次碰撞**（USD 摇木马原位触摸+挥手 `min_esdf=+0.271 m`、USD 9 米跨室原位搬箱 `err=5.47 cm / SigLIP=0.971 / min_esdf=+0.421 m`、AI043 厨房多跳探索原位搬碗绕 8 把餐椅+挥手 `err=0.11 cm / min_esdf=+0.321 m`），并全量输出零自造 Blender 4.5 EEVEE Next 实景视频！
+22. **Milestone 22 — Unitree G1 29-DoF + Inspire 五指灵巧手 + 真实 Adobe `HUMOTO` 重定向 + V100 纯物理灵巧抓握 RL + 全新未见 `AI55_002.blend` 零残影多模态 PBR / LeRobot v2 / Rerun 闭环（Week 17）**：
+    - **官方 G1 29-DoF + Inspire 五指灵巧手升级与真实 Adobe `HUMOTO` 4D 动作库重定向（`train/g1_29dof_inspire_utils.py` / `motion_prior/humoto_inspire_retargeter.py`）**：集成 `unitreerobotics/unitree_ros` 官方 `53` 自由度模型（`29` 机身 + `12` 独立驱动手指 + `12` 耦合连杆，`64` 连杆，精确贴合掌面与 10 指尖碰撞垫，拇指-食指对捏开度 `9.2 cm → 3.2 cm`），解析 8 条真实 [adobe-research/humoto](https://github.com/adobe-research/humoto) `.glb` 69 骨骼五指交互序列生成 `50 Hz` G1-Inspire 原子技能库（`motion_prior/g1_29dof_inspire_humoto_bank.npz`，`2,800` 帧 FK 实测通过）；
+    - **V100 `mujoco_warp 4.1.0` 1,024 并发纯物理五指抓握-举升-放手 RL 收敛（零瞬移吸附，`train/w17_g1_inspire_dex_grasp_mjwarp_env.py` / `train/w17_train_g1_inspire_dex_grasp.py` / [W&B 实时曲线 `sexdrb2t`](https://forge.coreweave.com/wandb/wastoon/OmniEmbodiedAISimulation/runs/sexdrb2t)）**：在 Tesla V100 上以 `8,162 steps/s` 训练 `426 万` 物理步，彻底告别“瞬间吸手上/瞬间脱手”——CPU MuJoCo 4.1.0 确定性盲测达成 **`100% (8/8)` 纯物理五指抓取举升（平均举升 `+23.34 cm`）与 `100% (8/8)` 平滑张指释放**（掉落率 `0.1%`，导出 `checkpoints/g1_29dof_inspire_dex_grasp.onnx` + 评估视频 [`assets/g1_29dof_inspire_dex_grasp_eval.mp4`](assets/g1_29dof_inspire_dex_grasp_eval.mp4)）；
+    - **零残影原位运动 + 复杂长指令完整规划修复 + 真实 LLM 任务图大脑（`sim/llm_task_graph_planner.py` / `sim/w17_g1_29dof_inspire_scene_agent.py`）**：自动识别全新未见 `AI55_002.blend`（`unit_scale=0.01` cm→m，`667 万` 三角面采样 → `563` 全场景刚体碰撞盒、`143.88 m²` 可行走 ESDF、`18` 原生交互物体，在 MuJoCo / SAPIEN 3 / Blender 三端全面实现**移动原物、原地零残影**）；彻底修复复合长指令丢子句 Bug（用户原报错指令 5/5 动作完整解析）并接入 `Qwen/Qwen2.5-1.5B-Instruct` 任务图规划器 + 确定性防幻觉回退；在 `AI55_002` 中 3 组不同指令（跨桌搬花瓶+摸中岛吧台+挥手、吧台搬酒瓶、跨室大盆栽巡检+摸高脚凳+挥手）达成 **`3/3 (100%)` 直立存活、`3/3 (100%)` 任务成功、`3/3 (100%)` 全场景 `0.00 mm` 穿模 / `0` 次碰撞**（落点误差 `0.49 cm`）；
+    - **V100 SAPIEN 3 Vulkan PBR 多视角 `160°` 鱼眼 + 100% 零特权 `GroundingDINO+SigLIP` 3D 定位（`sim/export_scene_pbr_glb.py` / `sim/v100_sapien_pbr_multimodal.py` / `sim/w17_zero_privilege_grounding_and_llm_captions.py`）**：将 `AI55_002.blend` 468 张原始 PBR 材质导出零残影公制 `.glb` 部署至 V100 SAPIEN 3 Vulkan PBR，仅 **`101.2 s`** 渲染完成 `60` 关键帧 × 3 视角（`third_person` + `head_fisheye 160°` + `chest_fisheye 160°` 全 10 指抓花束特写）及 RGB / Depth / Normal / Optical Flow / Instance Seg 全通道；纯基于 PBR 鱼眼像素跑 **`GroundingDINO-tiny + SigLIP + 深度反投影`**（零仿真特权信息！）共检出 **`341` 个开放词表 2D/3D 目标**，**PBR 语义置信度从灰模 MuJoCo 的 `0.007` 飙升 ~100× 至均值 `0.687` / 峰值 `1.000`**！同时保留离线零残影 Blender 4.5 高画质烘焙（`assets/w17_ai55_002_blender_hero.png`）；
+    - **规模化 LeRobot v2 / Parquet 多模态数据集 + 几何约束 LLM 防幻觉标注 + Rerun `.rrd` 一键交互展示（`sim/w17_export_lerobot_dataset.py` / [`docs/EMBODIED_MULTIMODAL_DATASET_SCHEMA.md`](docs/EMBODIED_MULTIMODAL_DATASET_SCHEMA.md)）**：完整交付符合 **LeRobot v2 / Apache Parquet** 标准的 `25 Hz` 41-DoF + 64 连杆 SE(3) 轨迹、多视角 H.264 视频、全通道传感器帧、`bboxes_2d` / `bboxes_3d` / 3D Scene Graph 与 **Geometry-Guided → `Qwen2.5-1.5B` 润色 → 确定性几何一致性校验器（`60/60` 100% 零空间幻觉！）**双语逐帧 Caption（样本见 [`docs/lerobot_sample_ai55_002/`](docs/lerobot_sample_ai55_002/)），一键在 **Rerun** 中交互式回放！
 
 ---
 
 ## 🎬 效果展示
+
+### Week 17 G1 29-DoF + Inspire 五指灵巧手 × `AI55_002.blend` 零残影多模态 PBR / 零特权 VLM / LeRobot v2 / Rerun 闭环（Milestone 22）
+
+> 🚀 **一行命令在 Rerun 中交互式浏览全 3D 骨骼 + 64 连杆 + 3 视角 `160°` 鱼眼 RGB/Depth/Normal/光流/分割 + 零特权 2D/3D BBox + 3D Scene Graph + 无幻觉双语逐帧 Caption**：
+> ```bash
+> conda activate embodied-mac
+> rerun assets/w17_ai55_002_dex_multimodal.rrd
+> ```
+
+![Week 17 AI55_002 G1-29DoF + Inspire 5-Finger Multimodal PBR 4-Panel Showcase](assets/w17_ai55_002_dex_multimodal_showcase.gif)
+
+> 🎬 **4 面板多模态 PBR 高清视频（SAPIEN 3 Vulkan PBR 第三视角 + 头部 160° 鱼眼零特权 GroundingDINO+SigLIP + 胸口 160° 五指抓花束特写 + Depth/Normal/Flow/Seg + 防幻觉双语标注）**：[`assets/w17_ai55_002_dex_multimodal_showcase.mp4`](assets/w17_ai55_002_dex_multimodal_showcase.mp4)
+> 🖐️ **V100 `mujoco_warp` 纯物理 Inspire 五指抓握-举升-放手 RL 评估视频（`100% 8/8` 举升 `+23.34 cm` / 零吸附，W&B [`sexdrb2t`](https://forge.coreweave.com/wandb/wastoon/OmniEmbodiedAISimulation/runs/sexdrb2t)）**：[`assets/g1_29dof_inspire_dex_grasp_eval.mp4`](assets/g1_29dof_inspire_dex_grasp_eval.mp4)
+
+| 4 面板多模态英雄帧（手握原位花束零残影 + 10 指特写 + 全传感器通道） | 全程 4 阶段实景抽帧对比（接近 → 搬运 → 摸中岛吧台 → 五指挥手） |
+|---|---|
+| ![Week 17 Hero Panel](assets/w17_ai55_002_dex_hero.png) | ![Week 17 4-Stage Contact Sheet](assets/w17_ai55_002_dex_contact_sheet.png) |
+
+| `AI55_002.blend`（563 刚体盒）G1-29DoF+Inspire5F 多样化指令实测 | 物理安全审计（全场景 563 刚体碰撞盒） | 2D ESDF 轨迹与离线 Blender 零残影高画质渲染 |
+|---|---|---|
+| **① 复合 5 步长指令（原位搬花束 → 摸中岛吧台 → 挥手）**<br>`"找到咖啡桌上的花瓶摆件，避开所有扶手椅和高脚凳把它搬到另一张咖啡桌上放稳，然后走到中岛吧台旁边摸一下再挥挥手"` | **`survived=True \| succ=True`<br>`pen=0.00 mm \| cols=0 \| min_esdf=+0.550 m`<br>`指尖开度 4.6–9.6 cm \| 落点 0.49 cm`** | ![Ep1 ESDF](assets/w17_dex_ai55_compound_vase_carry_esdf_nav.png)<br>![Blender Hero](assets/w17_ai55_002_blender_hero.png) |
+| **② 吧台原位酒瓶搬运至咖啡桌**<br>`"找到吧台上的酒瓶，避开家具把它搬到咖啡桌上放稳"` | **`survived=True \| succ=True`<br>`pen=0.00 mm \| cols=0 \| min_esdf=+0.636 m`<br>`指尖开度 4.6–9.6 cm \| dur=38.8 s`** | ![Ep2 ESDF](assets/w17_dex_ai55_bottle_island_esdf_nav.png) |
+| **③ 跨室大盆栽巡检 + 高脚椅触摸 + 挥手**<br>`"绕过所有桌椅，先到室内大盆栽旁边巡检一下，再找到高脚酒吧椅走过去摸一下最后挥挥手"` | **`survived=True \| succ=True`<br>`pen=0.00 mm \| cols=0 \| min_esdf=+0.500 m`<br>`全场景零碰撞 \| dur=60.6 s`** | ![Ep3 ESDF](assets/w17_dex_ai55_plant_chair_wave_esdf_nav.png) |
+
+---
 
 ### Week 16 零自造 + 全场景几何真碰撞 + 开放自然语言原位交互（Milestone 21）：跨 `.blend` 与 OpenUSD 双资产 `3/3` 全场景 `0.00 mm / 0` 碰撞实景视频
 

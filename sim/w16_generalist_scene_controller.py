@@ -97,7 +97,7 @@ def build_fullmesh_mujoco_scene(
     from fisheye_camera import attach_fisheye_rig_to_spec  # noqa: E402
     attach_fisheye_rig_to_spec(spec, body_name="torso_link", pitch_deg=-18.0)
 
-    # Compiled room visual meshes (100% untouched original scene!)
+    # Compiled room visual meshes (100% untouched original scene; interactive objects are mounted separately -> ZERO ghost duplicates!)
     vmeshes = compiled.get("visual_meshes", {})
     loaded_vis_meshes = 0
     for key, rgba in [("room_shell", [0.91, 0.90, 0.88, 1.0]), ("room_furniture", [0.76, 0.71, 0.64, 1.0])]:
@@ -108,6 +108,18 @@ def build_fullmesh_mujoco_scene(
             mg.type = mujoco.mjtGeom.mjGEOM_MESH; mg.meshname = f"vis_{key}"
             mg.contype = 0; mg.conaffinity = 0; mg.rgba = rgba
             loaded_vis_meshes += 1
+    # Mount all OTHER interactive objects as static visual meshes (the detached one moves dynamically on `carry_box` -> ZERO ghost!)
+    detach_id = detach_obj_meta["id"] if detach_obj_meta else None
+    for idx_o, io_meta in enumerate(compiled.get("interactive_objects", [])):
+        if io_meta["id"] == detach_id:
+            continue
+        ostl = cdir / io_meta.get("stl", "")
+        if io_meta.get("stl") and ostl.exists():
+            om_s = spec.add_mesh(); om_s.name = f"vis_iobj_{idx_o}"; om_s.file = str(ostl)
+            og_s = spec.worldbody.add_geom(); og_s.name = f"vis_iobj_{idx_o}_geom"
+            og_s.type = mujoco.mjtGeom.mjGEOM_MESH; og_s.meshname = f"vis_iobj_{idx_o}"
+            og_s.pos = [float(v) for v in io_meta["center"]]
+            og_s.contype = 0; og_s.conaffinity = 0; og_s.rgba = list(io_meta.get("rgba", [0.8, 0.75, 0.68, 1.0]))
     show_vcol_fallback = (loaded_vis_meshes == 0)
     if show_vcol_fallback:
         print(
@@ -331,11 +343,17 @@ class UniversalGeneralistExecutor:
                 self.robot_body_ids.append(bid)
                 self.robot_body_names.append(bn)
 
-        # Telemetry & recording buffers
+        # Telemetry & full multimodal recording buffers (25 Hz synced)
         self.traj_bpos: list[np.ndarray] = []
         self.traj_bquat: list[np.ndarray] = []
         self.traj_opos: list[np.ndarray] = []
         self.traj_oquat: list[np.ndarray] = []
+        self.traj_qpos: list[np.ndarray] = []
+        self.traj_qvel: list[np.ndarray] = []
+        self.traj_ctrl: list[np.ndarray] = []
+        self.traj_phase: list[str] = []
+        self.traj_holding: list[int] = []
+        self.current_phase: str = "idle"
         self.exec_xy: list[list[float]] = []
         self.planned_paths: list[list[np.ndarray]] = []
         self.step_idx = 0
@@ -522,6 +540,11 @@ class UniversalGeneralistExecutor:
             self.traj_bquat.append(self.data.xquat[self.robot_body_ids].copy().astype(np.float32))
             self.traj_opos.append(self.data.xpos[self.box_bid].copy().astype(np.float32))
             self.traj_oquat.append(self.data.xquat[self.box_bid].copy().astype(np.float32))
+            self.traj_qpos.append(self.data.qpos[:30].copy().astype(np.float32))
+            self.traj_qvel.append(self.data.qvel[:29].copy().astype(np.float32))
+            self.traj_ctrl.append(self.data.ctrl[:23].copy().astype(np.float32))
+            self.traj_phase.append(self.current_phase)
+            self.traj_holding.append(1 if self.carrying_obj else 0)
         self.step_idx += 1
         return cons
 
@@ -559,13 +582,13 @@ class UniversalGeneralistExecutor:
         if clip_name not in avail:
             clip_name = "kimodo_wave" if "kimodo_wave" in avail else "ai4anim_idle"
 
-        # Ensure comfortable open-space margin before raising arms to wave!
+        # Ensure comfortable open-space margin before raising/swinging arms for wave/squat/taiji!
         pxy = self.data.qpos[0:2].astype(np.float32)
         clr, gx, gy = self.esdf_map.query(float(pxy[0]), float(pxy[1]))
-        if clr < 0.68:
+        if clr < 0.88:
             gn = max(1e-4, math.hypot(gx, gy))
-            safe_p = pxy + np.array([gx / gn, gy / gn], np.float32) * (0.72 - clr)
-            self.walk_esdf_path(safe_p, goal_yaw=quat_to_yaw_np(self.data.qpos[3:7]), safety_radius_m=0.38, max_s=4.5, viewer_handle=viewer_handle)
+            safe_p = pxy + np.array([gx / gn, gy / gn], np.float32) * (0.94 - clr)
+            self.walk_esdf_path(safe_p, goal_yaw=quat_to_yaw_np(self.data.qpos[3:7]), safety_radius_m=0.44, max_s=6.0, viewer_handle=viewer_handle)
 
         anchor_xy = self.data.qpos[0:2].astype(np.float32).copy()
         anchor_yaw = quat_to_yaw_np(self.data.qpos[3:7])
@@ -590,14 +613,13 @@ class UniversalGeneralistExecutor:
                 )
         else:
             clip_idx = self.ctrl.player.names.index(clip_name)
-            clip_q = self.ctrl.player.q_clips[clip_idx]
-            L = len(clip_q)
+            L = max(1, int(self.ctrl.player.lengths[clip_idx]))
             for st in range(n_steps):
                 if self.fell:
                     break
                 frac = st / max(1, n_steps - 1)
                 blend = min(1.0, frac / 0.18, (1.0 - frac) / 0.18)
-                ref_q = clip_q[st % L]
+                ref_q = self.ctrl.player._raw_sample(clip_idx, st % L)["q"]
                 self._step_once(
                     vel_cmd=self._anchor_hold_cmd(anchor_xy, anchor_yaw),
                     arm_override_10=ref_q[13:23].astype(np.float32),
@@ -828,10 +850,11 @@ class UniversalGeneralistExecutor:
         viewer_handle: Any = None,
     ) -> dict[str, Any]:
         """TRUE IN-SITU Pick -> Full-Scene ESDF Carry -> Real Native Table Place (ZERO Prep_Table!)."""
-        # 1) Navigate collision-free to safe open standoff (`clr >= 0.68 m`) facing real in-situ object
+        # 1) Navigate collision-free to safe open standoff (`clr >= 0.78 m`) facing real in-situ object
+        self.current_phase = f"nav_to_object:{obj_meta['id']}"
         obj_c = np.array(obj_meta["center"], dtype=np.float32)
         app = obj_meta["approach"]
-        safe_app_xy = self._safe_stand_xy(np.array(app["stand_xy"], dtype=np.float32), min_clr_m=0.70)
+        safe_app_xy = self._safe_stand_xy(np.array(app["stand_xy"], dtype=np.float32), min_clr_m=0.78)
         face_yaw = math.atan2(float(obj_c[1] - safe_app_xy[1]), float(obj_c[0] - safe_app_xy[0]))
         nav1 = self.walk_esdf_path(
             safe_app_xy,
@@ -863,6 +886,7 @@ class UniversalGeneralistExecutor:
         carry_fwd = 0.085 + 0.5 * min(float(obj_meta["size_m"][0]), 0.12)
 
         # Phase A: Open reach above table edge toward in-situ object (0.5 s)
+        self.current_phase = f"reach_and_grasp:{obj_meta['id']}"
         for st in range(25):
             if self.fell: break
             self._step_once(
@@ -882,6 +906,7 @@ class UniversalGeneralistExecutor:
                 viewer_handle=viewer_handle,
             )
         # Phase C: Smooth bimanual lift cleanly into chest carry height ABOVE chairs/tables (0.8 s)
+        self.current_phase = f"lift_object:{obj_meta['id']}"
         if box_gid >= 0:
             self.model.geom_conaffinity[box_gid] = 33
         self.carrying_obj = True
@@ -923,6 +948,7 @@ class UniversalGeneralistExecutor:
         self._step_once = _carry_step  # type: ignore[method-assign]
 
         self.transit_obj_audit = True
+        self.current_phase = f"carry_to_dest:{obj_meta['id']}->{dest_surface['id']}"
         nav2 = self.walk_esdf_path(
             dest_stand,
             goal_yaw=dest_yaw,
@@ -944,6 +970,7 @@ class UniversalGeneralistExecutor:
             return {"succeeded": False, "stage": "carry_to_dest", "nav1": nav1, "nav2": nav2}
 
         # 4) Smoothly lower & place native object onto destination real native table surface!
+        self.current_phase = f"lower_and_place:{obj_meta['id']}->{dest_surface['id']}"
         anchor2_xy = self.data.qpos[0:2].astype(np.float32).copy()
         anchor2_yaw = quat_to_yaw_np(self.data.qpos[3:7])
         top_z = float(dest_surface["top_z"])
@@ -966,6 +993,7 @@ class UniversalGeneralistExecutor:
             )
 
         # Release cleanly under real gravity onto destination table & retract arms!
+        self.current_phase = f"retract_arms:{obj_meta['id']}"
         if box_gid >= 0:
             self.model.geom_conaffinity[box_gid] = orig_box_aff
         self.carrying_obj = False
@@ -997,15 +1025,26 @@ class UniversalGeneralistExecutor:
         dm = self.meta["detach_obj_meta"]
         return {
             "body_names": np.array(self.robot_body_names),
+            "joint_names": np.array(G1_23DOF_JOINT_NAMES),
             "body_pos": np.array(self.traj_bpos, dtype=np.float32),
             "body_quat": np.array(self.traj_bquat, dtype=np.float32),
             "box_pos": np.array(self.traj_opos, dtype=np.float32),
             "box_quat": np.array(self.traj_oquat, dtype=np.float32),
+            "qpos": np.array(self.traj_qpos, dtype=np.float32),
+            "qvel": np.array(self.traj_qvel, dtype=np.float32),
+            "ctrl": np.array(self.traj_ctrl, dtype=np.float32),
+            "phase_labels": np.array(self.traj_phase),
+            "holding_flag": np.array(self.traj_holding, dtype=np.int8),
+            "unit_scale": np.array([float(self.esdf_map.scene.get("unit_scale", 1.0))], dtype=np.float32),
             "floor_z_original": np.array([float(self.esdf_map.scene["floor_z_original"])], dtype=np.float32),
             "spawn_xy": self.meta["spawn_xy"],
             "no_synthetic_props": np.array([1], dtype=np.int32),
             "has_detached_obj": np.array([1 if dm is not None else 0], dtype=np.int32),
             "object_stl": np.array([str(self.compiled_dir / dm["stl"]) if dm is not None else ""]),
+            "object_id": np.array([str(dm["id"]) if dm is not None else ""]),
+            "object_category": np.array([str(dm["category"]) if dm is not None else ""]),
             "object_blender_name": np.array([str(dm["blender_name"]) if dm is not None else ""]),
+            "object_center_orig": np.array(dm["center"] if dm is not None else [0.0, 0.0, 0.0], dtype=np.float32),
+            "object_size_m": np.array(dm["size_m"] if dm is not None else [0.2, 0.2, 0.2], dtype=np.float32),
             "object_rgba": np.array(dm["rgba"] if dm is not None else [0.8, 0.8, 0.8, 1.0], dtype=np.float32),
         }
