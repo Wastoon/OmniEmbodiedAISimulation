@@ -1,0 +1,54 @@
+{
+  "tag": "w16_usd_rocking_horse",
+  "scene_name": "usd_3fo4_studio_v2",
+  "source_format": "usd",
+  "num_fullmesh_vcols": 444,
+  "zero_synthetic_props": true,
+  "prompt": "避开所有兔耳椅和桌子，找到大树旁边的摇木马，走过去摸一下再挥挥手",
+  "spawn_xy": [
+    4.324,
+    -6.713
+  ],
+  "survived": true,
+  "succeeded": true,
+  "max_penetration_mm": 0.0,
+  "collision_steps": 0,
+  "min_esdf_clearance_m": 0.271,
+  "hit_bodies": {},
+  "duration_s": 18.06,
+  "steps": [
+    {
+      "action": "explore_find",
+      "target": "toy_actor_0000_015",
+      "discovered": true,
+      "frontier_hops": 0,
+      "est_pos_3d": [
+        3.352,
+        -4.89,
+        0.008
+      ],
+      "gt_pos_3d": [
+        3.286,
+        -4.727,
+        0.39
+      ],
+      "discovery_err_cm": 42.0,
+      "confidence": 0.2155
+    },
+    {
+      "action": "touch_in_situ",
+      "target": "toy_actor_0000_015",
+      "nav": {
+        "arrived": true,
+        "final_dist_m": 0.097,
+        "path_pts": 2
+      },
+      "min_hand_to_target_m": 0.946
+    },
+    {
+      "action": "perform_skill",
+      "clip": "ai4anim_wave",
+      "survived": true
+    }
+  ]
+}

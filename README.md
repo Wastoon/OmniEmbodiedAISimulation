@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**二十大核心里程碑（Week 1 ~ Week 15 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → 真实 Blender 厨房资产双环零穿模适配 → 零硬编码通用场景编译器（`.blend` / OpenUSD `.usda`）+ 出生点主动视觉发现 + 2D ESDF 全场景无碰撞导航 → V100 `mujoco_warp` 2,048 并发分层通才多原语小脑 → 全新未见 312-Actor OpenUSD 资产零改代码跨场景盲测）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**二十一大核心里程碑（Week 1 ~ Week 16 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → 真实 Blender/OpenUSD 资产零硬编码全自动编译 → Week 16 真正意义上的“零自造桌子/零自造障碍箱 + 全场景 100% 三角面体素刚体碰撞 + 多跳前沿视觉主动探索 + 开放中英文自然语言原位交互与终端实时交互模式”）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -38,10 +38,42 @@
 20. **Milestone 20 — 真正零改代码跨资产盲测：全新未见 312-Actor OpenUSD 资产（`3FO4K5IX34GN/world.usda`）全自动编译 → 跨场景零样本零穿模迁移 → Blender 4.5 视频（Week 15）**：
     - **零改代码跨格式泛化**：直接输入一套此前从未见过的 312-Actor OpenUSD 儿童游乐厅资产（`3FO4K5IX34GN/world.usda`，另实测通过第 3 套 177-Actor 卧室 `841675/start.usda` 自动解析），无需改动一行代码即自动编译出 `33.17 m²` 可行走 ESDF、9 张桌面、60 件原生障碍物与 12 件原生 USD 静物（并自适应去除 Omniverse RTX 物理灯光过曝 + 16 方位射线检测无遮挡室内机位）；
     - **跨场景零样本直出 `0.00 mm` 零穿模 + 2 轮精修至 `3.2 cm` 精度**：G1 在随机出生点通过 `160°` 鱼眼 + SigLIP 零真值发现原生纸箱 `Box_Actor_0032.001`（误差 **`18.4 cm`**），**直接加载 Week 13 厨房学得的 40D Local-ESDF 残差策略（零微调 Round 0）即一次实现 `succ=True`、`pen=0.00 mm`、`cols=0`、`err=7.5 cm`、`VLM=8.71/10`**！再经 2 轮双环自迭代将放置误差进一步压至 **`3.2 cm`（`pen=0.00 mm` / `cols=0` / 物理合理性 `10/10`）**，跨 3 个随机出生点达成 **`3/3 (100%)` 全程零穿模零碰撞**、`2/3` 精准送达（`7.5 cm` / `8.1 cm`），并完整烘焙回 312-Actor OpenUSD 场景由 Blender 4.5 EEVEE Next 渲染出 96 帧实景交互视频！
+21. **Milestone 21 — 零自造 + 全场景 100% 三角面体素刚体碰撞 + 多跳视觉主动探索 + 开放自然语言原位交互（Week 16 彻底泛化重构）**：
+    - **彻底删除所有自造道具（Zero-Synthetic）与全场景三角面体素编译器 v2（`sim/universal_scene_compiler.py`）**：完全移除 `Universal_Prep_Table` 和 `Corridor_Obstacle_Stool`，对场景中每一个进入人形高度带（`z ∈ [0.05, 1.68] m`）的真实三角面（包括墙体、木栅栏、落地弧形柱体、大树、摇木马、全部 8 把餐椅/兔耳椅、橱柜与餐桌，采用纯几何高度切片且不按 `Ceiling` 等名称漏编）在 `0.05 m` 栅格精确体素化并合并为紧致 MuJoCo `contype=32` 刚体碰撞盒（`ai043_kitchen_v2` **`115` 刚体盒**，`usd_3fo4_studio_v2` **`459` 刚体盒**），同时保留全部原生静物与地标的真实原位 3D 坐标；
+    - **全向 360° 零漂移平衡控制 + 上肢观测解耦 + 实时全场景 ESDF 碰撞盾（`sim/w16_generalist_scene_controller.py` / `sim/esdf_navigator.py`）**：结合全向 50 Hz RL 主干（`g1_23dof_policy.onnx`，原地转向 100° 漂移仅 `0.09 m`）、上肢操作观测解耦（`dp_rel[13:23] = 0`）、闭环锚点稳姿、自然 90° 屈肘双手怀抱、严格 A* 无穿桌回退与全周宽裕边选点，实现任意多弯道走廊穿梭与原位拾取-搬运-放置-触摸-挥手；
+    - **开放词表中英文自然语言解析 + 多跳前沿视觉探索 + 实时 `--interactive --viewer` 对话测试模式（`sim/w16_open_scene_agent.py`）**：支持用户直接输入任意中/英文开放指令（含空间锚点如 `"大树旁边的摇木马"` 与避障从句如 `"避开所有兔耳椅和桌子"`），目标遮挡/超距时自主规划前沿视点并结合 `160°` 鱼眼 + `SigLIP` 锁定目标；跨两套真实静态房间 3 项完全不同指令盲测达成 **`3/3 (100%)` 直立存活、`3/3 (100%)` 任务成功、`3/3 (100%)` 全场景 `0.00 mm` 穿模 / `0` 次碰撞**（USD 摇木马原位触摸+挥手 `min_esdf=+0.271 m`、USD 9 米跨室原位搬箱 `err=5.47 cm / SigLIP=0.971 / min_esdf=+0.421 m`、AI043 厨房多跳探索原位搬碗绕 8 把餐椅+挥手 `err=0.11 cm / min_esdf=+0.321 m`），并全量输出零自造 Blender 4.5 EEVEE Next 实景视频！
 
 ---
 
 ## 🎬 效果展示
+
+### Week 16 零自造 + 全场景几何真碰撞 + 开放自然语言原位交互（Milestone 21）：跨 `.blend` 与 OpenUSD 双资产 `3/3` 全场景 `0.00 mm / 0` 碰撞实景视频
+
+> 🗣️ **直接用你自己的中/英文自然语言测试机器人在真实 Blender/USD 房间里的自主视觉探索、避障与原位交互**：
+> ```bash
+> conda activate embodied-mac
+>
+> # 1) 交互式实时对话 + 3D 窗口模式（在终端连续输入任意中文/英文指令实时看 G1 反应！）
+> mjpython sim/w16_open_scene_agent.py \
+>   --compiled_scene assets_compiled/usd_3fo4_studio_v2 \
+>   --mjcf assets_robots/g1_description/g1_23dof.xml \
+>   --interactive --viewer
+>
+> # 2) 单句开放自然语言测试（AI043 厨房原位搬碗 / USD 游乐厅搬箱或摸摇木马）
+> mjpython sim/w16_open_scene_agent.py \
+>   --compiled_scene assets_compiled/ai043_kitchen_v2 \
+>   --mjcf assets_robots/g1_description/g1_23dof.xml \
+>   --prompt "在厨房里找到台面上的白色陶瓷碗，避开所有餐椅走过去把它搬到餐桌上，然后挥挥手" \
+>   --viewer
+> ```
+
+| 场景 & 开放自然语言指令 | 零自造 Blender 4.5 EEVEE Next 实景视频（`.gif` / `.mp4`） | 全场景 ESDF 轨迹与 160° 鱼眼发现 |
+|---|---|---|
+| **① OpenUSD 游乐厅（459 刚体盒，9 米跨室原位搬箱）**<br>`"找到房间里的纸箱，避开所有家具和桌子把它搬到椭圆桌上放稳"`<br>**`pen=0.00 mm \| cols=0 \| min_esdf=+0.421 m \| SigLIP=0.971 \| 落点 5.5 cm`** | ![Week 16 USD In-Situ Box](assets/w16_usd_in_situ_box_blender.gif)<br>[🎬 完整 MP4](assets/w16_usd_in_situ_box_blender.mp4) | ![USD Box ESDF](assets/w16_usd_in_situ_box_esdf_nav.png)<br>![USD Box Fisheye](assets/w16_usd_in_situ_box_fisheye_discovery.png) |
+| **② Blender 厨房 `AI043_001`（115 刚体盒，多跳探索原位搬碗绕 8 餐椅+挥手）**<br>`"在厨房里找到台面上的白色陶瓷碗，避开所有餐椅走过去把它搬到餐桌上，然后挥挥手"`<br>**`pen=0.00 mm \| cols=0 \| min_esdf=+0.321 m \| Hop 1 发现 9.2 cm`** | ![Week 16 Kitchen In-Situ Bowl](assets/w16_kitchen_in_situ_bowl_blender.gif)<br>[🎬 完整 MP4](assets/w16_kitchen_in_situ_bowl_blender.mp4) | ![Kitchen Bowl ESDF](assets/w16_kitchen_in_situ_bowl_esdf_nav.png)<br>![Kitchen Bowl Fisheye](assets/w16_kitchen_in_situ_bowl_fisheye_discovery.png) |
+| **③ OpenUSD 游乐厅（459 刚体盒，空间关系指代原位摸摇木马+挥手）**<br>`"避开所有兔耳椅和桌子，找到大树旁边的摇木马，走过去摸一下再挥挥手"`<br>**`pen=0.00 mm \| cols=0 \| min_esdf=+0.271 m \| 避开落地弧形柱体`** | ![Week 16 USD Rocking Horse](assets/w16_usd_rocking_horse_blender.gif)<br>[🎬 完整 MP4](assets/w16_usd_rocking_horse_blender.mp4) | ![USD Horse ESDF](assets/w16_usd_rocking_horse_esdf_nav.png) |
+
+---
 
 ### Week 15 跨资产零改代码盲测（Milestone 20）：全新未见 312-Actor OpenUSD 游乐厅（`3FO4K5IX34GN/world.usda`）零样本零穿模迁移 + Blender 4.5 EEVEE Next 实景视频
 

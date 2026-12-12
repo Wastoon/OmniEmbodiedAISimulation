@@ -1,0 +1,62 @@
+{
+  "tag": "w16_usd_in_situ_box",
+  "scene_name": "usd_3fo4_studio_v2",
+  "source_format": "usd",
+  "num_fullmesh_vcols": 444,
+  "zero_synthetic_props": true,
+  "prompt": "找到房间里的纸箱，避开所有家具和桌子把它搬到椭圆桌上放稳",
+  "spawn_xy": [
+    4.324,
+    -6.713
+  ],
+  "survived": true,
+  "succeeded": true,
+  "max_penetration_mm": 0.0,
+  "collision_steps": 0,
+  "min_esdf_clearance_m": 0.421,
+  "hit_bodies": {},
+  "duration_s": 39.88,
+  "steps": [
+    {
+      "action": "explore_find",
+      "target": "box_actor_0032_001",
+      "discovered": true,
+      "frontier_hops": 0,
+      "est_pos_3d": [
+        3.5,
+        -8.276,
+        0.937
+      ],
+      "gt_pos_3d": [
+        3.472,
+        -8.301,
+        0.897
+      ],
+      "discovery_err_cm": 5.46,
+      "confidence": 0.9714
+    },
+    {
+      "action": "in_situ_pick_carry_place",
+      "target": "box_actor_0032_001",
+      "dest": "Table_Actor_0002.003",
+      "succeeded": true,
+      "placement_err_cm": 5.47,
+      "obj_final_xyz": [
+        4.427,
+        0.23,
+        0.675
+      ],
+      "dest_surface": "Table_Actor_0002.003",
+      "nav1": {
+        "arrived": true,
+        "final_dist_m": 0.157,
+        "path_pts": 2
+      },
+      "nav2": {
+        "arrived": true,
+        "final_dist_m": 0.114,
+        "path_pts": 4
+      }
+    }
+  ]
+}

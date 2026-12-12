@@ -1,0 +1,67 @@
+{
+  "tag": "w16_kitchen_in_situ_bowl",
+  "scene_name": "ai043_kitchen_v2",
+  "source_format": "blend",
+  "num_fullmesh_vcols": 115,
+  "zero_synthetic_props": true,
+  "prompt": "在厨房里找到台面上的白色陶瓷碗，避开所有餐椅走过去把它搬到餐桌上，然后挥挥手",
+  "spawn_xy": [
+    -1.406,
+    -1.168
+  ],
+  "survived": true,
+  "succeeded": true,
+  "max_penetration_mm": 0.0,
+  "collision_steps": 0,
+  "min_esdf_clearance_m": 0.321,
+  "hit_bodies": {},
+  "duration_s": 57.42,
+  "steps": [
+    {
+      "action": "explore_find",
+      "target": "am134_14_bowl_01_001",
+      "discovered": true,
+      "frontier_hops": 1,
+      "est_pos_3d": [
+        -2.262,
+        3.416,
+        1.01
+      ],
+      "gt_pos_3d": [
+        -2.193,
+        3.469,
+        0.98
+      ],
+      "discovery_err_cm": 9.19,
+      "confidence": 0.082
+    },
+    {
+      "action": "in_situ_pick_carry_place",
+      "target": "am134_14_bowl_01_001",
+      "dest": "AM_138_039_obj_01.001",
+      "succeeded": true,
+      "placement_err_cm": 0.22,
+      "obj_final_xyz": [
+        0.788,
+        0.98,
+        0.862
+      ],
+      "dest_surface": "AM_138_039_obj_01.001",
+      "nav1": {
+        "arrived": true,
+        "final_dist_m": 0.094,
+        "path_pts": 2
+      },
+      "nav2": {
+        "arrived": true,
+        "final_dist_m": 0.179,
+        "path_pts": 7
+      }
+    },
+    {
+      "action": "perform_skill",
+      "clip": "ai4anim_wave",
+      "survived": true
+    }
+  ]
+}

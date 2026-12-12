@@ -171,8 +171,11 @@ class ESDFMap:
                     f = ng + math.hypot(gx - x1, gy - y1) * self.res
                     heapq.heappush(pq, (f, x1, y1))
 
+        if not found:
+            return []
+
         # Backtrack raw grid path
-        cur = (gx, gy) if found else best_node
+        cur = (gx, gy)
         raw_pts: list[np.ndarray] = [self.grid_to_world(cur[0], cur[1])]
         while cur in parent:
             cur = parent[cur]
@@ -181,7 +184,9 @@ class ESDFMap:
 
         # String-pull smoothing while guaranteeing ESDF >= safety_radius_m along every chord!
         if len(raw_pts) <= 2:
-            return [np.array(start_xy, dtype=np.float32), np.array(goal_xy, dtype=np.float32)]
+            if self._chord_safe(np.array(start_xy, dtype=np.float32), np.array(goal_xy, dtype=np.float32), safety_radius_m * 0.85):
+                return [np.array(start_xy, dtype=np.float32), np.array(goal_xy, dtype=np.float32)]
+            return raw_pts
 
         smooth = [raw_pts[0]]
         idx = 0
@@ -193,7 +198,10 @@ class ESDFMap:
                 nxt -= 1
             smooth.append(raw_pts[nxt])
             idx = nxt
-        smooth[-1] = np.array(goal_xy, dtype=np.float32)
+        if len(smooth) >= 2 and self._chord_safe(smooth[-2], np.array(goal_xy, dtype=np.float32), safety_radius_m * 0.85):
+            smooth[-1] = np.array(goal_xy, dtype=np.float32)
+        else:
+            smooth.append(np.array(goal_xy, dtype=np.float32))
         return smooth
 
     def render_esdf_plot(

@@ -78,13 +78,17 @@ def main() -> None:
     body_quat = tr["body_quat"]
     box_pos = tr["box_pos"]
     box_quat = tr["box_quat"]
-    ta_pos = tr["prep_table_pos"]
-    ta_yaw = float(tr["prep_table_yaw"][0])
-    tb_pos = tr["goal_table_pos"]
-    tb_yaw = float(tr["goal_table_yaw"][0])
-    corr_pos = tr["corridor_obs_pos"]
-    obj_stl = Path(str(tr["object_stl"][0]))
-    obj_rgba = tuple(float(x) for x in tr["object_rgba"])
+    no_synth = bool(int(tr["no_synthetic_props"][0])) if "no_synthetic_props" in tr else False
+    has_det = bool(int(tr["has_detached_obj"][0])) if "has_detached_obj" in tr else (not no_synth)
+    ta_pos = tr["prep_table_pos"] if "prep_table_pos" in tr else np.mean(body_pos[:, 0, :], axis=0)
+    ta_yaw = float(tr["prep_table_yaw"][0]) if "prep_table_yaw" in tr else 0.0
+    tb_pos = tr["goal_table_pos"] if "goal_table_pos" in tr else body_pos[-1, 0, :]
+    tb_yaw = float(tr["goal_table_yaw"][0]) if "goal_table_yaw" in tr else 0.0
+    corr_pos = tr["corridor_obs_pos"] if "corridor_obs_pos" in tr else np.array([99.0, 99.0, 0.0])
+    obj_stl_str = str(tr["object_stl"][0]) if "object_stl" in tr else ""
+    obj_stl = Path(obj_stl_str) if obj_stl_str else None
+    obj_bname = str(tr["object_blender_name"][0]) if "object_blender_name" in tr else ""
+    obj_rgba = tuple(float(x) for x in tr["object_rgba"]) if "object_rgba" in tr else (0.8, 0.8, 0.8, 1.0)
     floor_z = float(tr["floor_z_original"][0])
     T = int(body_pos.shape[0])
 
@@ -175,35 +179,46 @@ def main() -> None:
             for c in list(vo.users_collection): c.objects.unlink(vo)
             g1_col.objects.link(vo); vo.parent = emp
 
-    # 3. Prep table, optional corridor stool & REAL native target object
+    # 3. Optional synthetic props (ONLY for legacy Week 13/15); Week 16 is 100% ZERO-SYNTHETIC!
     prop_col = bpy.data.collections.new("G1_Interactive_Props")
     scene.collection.children.link(prop_col)
-    prep = bpy.data.objects.new("Universal_Prep_Table", None)
-    prep.location = (float(ta_pos[0]), float(ta_pos[1]), floor_z)
-    prep.rotation_euler = (0.0, 0.0, ta_yaw)
-    prop_col.objects.link(prep)
-    for nm, sc, loc, mat in [
-        ("Prep_Top", (0.56, 0.72, 0.04), (0.0, 0.0, 0.70), mat_oak),
-        ("Prep_Base", (0.48, 0.64, 0.68), (0.0, 0.0, 0.34), mat_mint),
-    ]:
-        bpy.ops.mesh.primitive_cube_add(size=1.0)
-        o = bpy.context.active_object; o.name = nm; o.scale = sc; o.location = loc; o.data.materials.append(mat)
-        for c in list(o.users_collection): c.objects.unlink(o)
-        prop_col.objects.link(o); o.parent = prep
+    if not no_synth:
+        prep = bpy.data.objects.new("Universal_Prep_Table", None)
+        prep.location = (float(ta_pos[0]), float(ta_pos[1]), floor_z)
+        prep.rotation_euler = (0.0, 0.0, ta_yaw)
+        prop_col.objects.link(prep)
+        for nm, sc, loc, mat in [
+            ("Prep_Top", (0.56, 0.72, 0.04), (0.0, 0.0, 0.70), mat_oak),
+            ("Prep_Base", (0.48, 0.64, 0.68), (0.0, 0.0, 0.34), mat_mint),
+        ]:
+            bpy.ops.mesh.primitive_cube_add(size=1.0)
+            o = bpy.context.active_object; o.name = nm; o.scale = sc; o.location = loc; o.data.materials.append(mat)
+            for c in list(o.users_collection): c.objects.unlink(o)
+            prop_col.objects.link(o); o.parent = prep
 
-    if float(corr_pos[0]) < 50.0:
-        bpy.ops.mesh.primitive_cube_add(size=1.0)
-        st = bpy.context.active_object; st.name = "Corridor_Obstacle_Stool"
-        st.scale = (0.34, 0.34, 0.44); st.location = (float(corr_pos[0]), float(corr_pos[1]), floor_z + 0.22)
-        st.data.materials.append(mat_stool)
-        for c in list(st.users_collection): c.objects.unlink(st)
-        prop_col.objects.link(st)
+        if float(corr_pos[0]) < 50.0:
+            bpy.ops.mesh.primitive_cube_add(size=1.0)
+            st = bpy.context.active_object; st.name = "Corridor_Obstacle_Stool"
+            st.scale = (0.34, 0.34, 0.44); st.location = (float(corr_pos[0]), float(corr_pos[1]), floor_z + 0.22)
+            st.data.materials.append(mat_stool)
+            for c in list(st.users_collection): c.objects.unlink(st)
+            prop_col.objects.link(st)
 
-    obj_act = _import_stl(obj_stl, "Interactive_Native_Object", prop_col)
-    obj_act.data.materials.append(mat_obj)
-    obj_act.rotation_mode = "QUATERNION"
+    obj_act = None
+    if has_det and obj_stl is not None and obj_stl.exists():
+        # Hide static duplicate in original scene if editable (USD import) so only the dynamic native object moves!
+        if obj_bname:
+            for o in list(bpy.data.objects):
+                if obj_bname.lower() in o.name.lower() or (o.parent and obj_bname.lower() in o.parent.name.lower()):
+                    try:
+                        o.hide_render = True; o.hide_viewport = True
+                    except Exception:
+                        pass
+        obj_act = _import_stl(obj_stl, "Interactive_Native_Object", prop_col)
+        obj_act.data.materials.append(mat_obj)
+        obj_act.rotation_mode = "QUATERNION"
 
-    # 4. Keyframe all 24 G1 links + native object at 25 FPS (shifted back by floor_z!)
+    # 4. Keyframe all 24 G1 links + optional in-situ native object at 25 FPS (shifted back by floor_z!)
     z_off = np.array([0.0, 0.0, floor_z], dtype=np.float32)
     for f_i in range(T):
         fr = f_i + 1
@@ -213,64 +228,126 @@ def main() -> None:
             emp.rotation_quaternion = body_quat[f_i, bi].tolist()
             emp.keyframe_insert(data_path="location", frame=fr)
             emp.keyframe_insert(data_path="rotation_quaternion", frame=fr)
-        obj_act.location = (box_pos[f_i] + z_off).tolist()
-        obj_act.rotation_quaternion = box_quat[f_i].tolist()
-        obj_act.keyframe_insert(data_path="location", frame=fr)
-        obj_act.keyframe_insert(data_path="rotation_quaternion", frame=fr)
+        if obj_act is not None:
+            obj_act.location = (box_pos[f_i] + z_off).tolist()
+            obj_act.rotation_quaternion = box_quat[f_i].tolist()
+            obj_act.keyframe_insert(data_path="location", frame=fr)
+            obj_act.keyframe_insert(data_path="rotation_quaternion", frame=fr)
 
-    # 5. Raycast-Verified Interior Studio Showcase Camera (zero hardcoded coordinates, zero wall occlusion!)
+    # 5. Raycast-Verified Interior Studio Showcase / Dynamic Follow Camera (zero hardcoded coords, zero wall occlusion!)
     cam_data = bpy.data.cameras.new("Universal_StudioCam")
     cam_data.lens = 22.0
     cam_obj = bpy.data.objects.new("Universal_StudioCam", cam_data)
     g1_col.objects.link(cam_obj)
     scene.camera = cam_obj
 
-    # Compute mid-trajectory look target & evaluate 16 interior camera azimuths via scene.ray_cast!
-    base_z = float(np.mean(box_pos[:15, 2]))
-    lifted = np.where(box_pos[:, 2] > base_z + 0.06)[0]
-    hero_f = int(lifted[len(lifted) // 2]) + 1 if len(lifted) > 0 else max(1, T // 2)
-    scene.frame_set(hero_f)
-    depsgraph = bpy.context.evaluated_depsgraph_get()
-    # Look at center of robot trajectory + tables
     pelvis_traj = body_pos[:, 0, :2]
-    traj_mid = 0.5 * (mid_xy + np.mean(pelvis_traj, axis=0))
-    look = mathutils.Vector((float(traj_mid[0]), float(traj_mid[1]), floor_z + 0.85))
-    # Default azimuth preference: slightly angled from tb_yaw or open corridor
-    fwd_b = np.array([math.cos(tb_yaw), math.sin(tb_yaw)])
-    pref_ang = math.atan2(-fwd_b[1] + fwd_b[0] * 0.35, -fwd_b[0] - fwd_b[1] * 0.35)
-    best_cam = None
-    best_score = -1e9
-    for radius in (2.55, 2.15, 1.80):
-        for k in range(16):
-            ang = pref_ang + k * (2.0 * math.pi / 16.0)
-            cand = mathutils.Vector((
-                float(traj_mid[0] + radius * math.cos(ang)),
-                float(traj_mid[1] + radius * math.sin(ang)),
-                floor_z + 1.82,
-            ))
-            # Check ray FROM look TO cand: if hit BEFORE cand, a wall/pillar blocks that camera!
-            vec = cand - look
-            dist = vec.length
-            hit, hit_loc, _, _, hit_obj, _ = scene.ray_cast(depsgraph, look + vec.normalized() * 0.45, vec.normalized(), distance=dist - 0.30)
-            clear_los = not hit
-            # Also check downward ray from cand to confirm camera is INSIDE the room above floor (not outside wall!)
-            h_down, h_dloc, _, _, _, _ = scene.ray_cast(depsgraph, cand, mathutils.Vector((0.0, 0.0, -1.0)), distance=3.0)
-            above_floor = h_down and (abs(h_dloc.z - floor_z) < 1.15)
-            # Check nearby robot spawn side visibility bonus
-            spawn_xy = tr["spawn_xy"] if "spawn_xy" in tr else mid_xy
-            sp_vec = mathutils.Vector((float(spawn_xy[0]), float(spawn_xy[1]), floor_z + 0.90)) - cand
-            h_sp, _, _, _, _, _ = scene.ray_cast(depsgraph, cand, sp_vec.normalized(), distance=max(0.2, sp_vec.length - 0.45))
-            score = (100.0 if clear_los else -100.0) + (40.0 if above_floor else -40.0) + (15.0 if not h_sp else 0.0) + 4.0 * radius
-            if score > best_score:
-                best_score = score
-                best_cam = cand
-        if best_score > 130.0:
-            break
-    if best_cam is None:
-        best_cam = mathutils.Vector((float(traj_mid[0] + 2.2), float(traj_mid[1] - 1.8), floor_z + 1.80))
-    cam_obj.location = best_cam
-    cam_obj.rotation_euler = (look - best_cam).to_track_quat("-Z", "Y").to_euler()
-    print(f"=== AUTO-CAMERA: loc={[round(v, 2) for v in best_cam]} look={[round(v, 2) for v in look]} score={best_score:.1f} ===", flush=True)
+    traj_span = float(np.linalg.norm(np.max(pelvis_traj, axis=0) - np.min(pelvis_traj, axis=0)))
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+
+    def _pick_clear_cam(look_pt: mathutils.Vector, pref_angle: float, radii: tuple[float, ...], cam_z: float) -> tuple[mathutils.Vector, float]:
+        best_c = None
+        best_s = -1e9
+        for radius in radii:
+            for k in range(16):
+                ang = pref_angle + k * (2.0 * math.pi / 16.0)
+                cand = mathutils.Vector((
+                    float(look_pt.x + radius * math.cos(ang)),
+                    float(look_pt.y + radius * math.sin(ang)),
+                    cam_z,
+                ))
+                vec = cand - look_pt
+                dist = vec.length
+                vdir = vec.normalized()
+                # Check 3-ray bundle (center + left/right +/-0.35m) so walls/tree trunks never clip into foreground edges!
+                side = mathutils.Vector((-vdir.y, vdir.x, 0.0))
+                if side.length > 1e-4:
+                    side.normalize()
+                clear_los = True
+                for off_s in (0.0, -0.35, 0.35):
+                    p_a = look_pt + vdir * 0.45 + side * (off_s * 0.35)
+                    p_b = cand + side * off_s
+                    rv = p_b - p_a
+                    hit, _, _, _, _, _ = scene.ray_cast(depsgraph, p_a, rv.normalized(), distance=max(0.2, rv.length - 0.15))
+                    if hit:
+                        clear_los = False
+                        break
+                h_down, h_dloc, _, _, _, _ = scene.ray_cast(depsgraph, cand, mathutils.Vector((0.0, 0.0, -1.0)), distance=3.2)
+                above_floor = h_down and (abs(h_dloc.z - floor_z) < 1.25)
+                ang_diff = abs(math.atan2(math.sin(ang - pref_angle), math.cos(ang - pref_angle)))
+                score = (100.0 if clear_los else -100.0) + (40.0 if above_floor else -40.0) - 8.0 * ang_diff + 3.0 * radius
+                if score > best_s:
+                    best_s = score
+                    best_c = cand
+            if best_s > 125.0:
+                break
+        if best_c is None:
+            best_c = mathutils.Vector((float(look_pt.x + 2.0), float(look_pt.y - 1.6), cam_z))
+        return best_c, best_s
+
+    if no_synth and traj_span > 2.4:
+        # Dynamic smooth raycast-verified interior follow-cam for long cross-room Zero-Synthetic tasks!
+        scene.frame_set(1)
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        cur_ang = -0.75
+        smooth_cam = None
+        smooth_look = None
+        step_k = 12
+        kframes = list(range(0, T, step_k))
+        if kframes[-1] != T - 1:
+            kframes.append(T - 1)
+        for fi in kframes:
+            px, py = float(pelvis_traj[fi, 0]), float(pelvis_traj[fi, 1])
+            look_now = mathutils.Vector((px, py, floor_z + 0.90))
+            cand, _ = _pick_clear_cam(look_now, cur_ang, (2.35, 1.90, 1.55), floor_z + 1.85)
+            cur_ang = math.atan2(cand.y - look_now.y, cand.x - look_now.x)
+            if smooth_cam is None:
+                smooth_cam = cand.copy()
+                smooth_look = look_now.copy()
+            else:
+                smooth_cam = smooth_cam.lerp(cand, 0.42)
+                smooth_look = smooth_look.lerp(look_now, 0.55)
+            cam_obj.location = smooth_cam
+            cam_obj.rotation_euler = (smooth_look - smooth_cam).to_track_quat("-Z", "Y").to_euler()
+            cam_obj.keyframe_insert(data_path="location", frame=fi + 1)
+            cam_obj.keyframe_insert(data_path="rotation_euler", frame=fi + 1)
+        print(f"=== AUTO-CAMERA (DYNAMIC FOLLOW): span={traj_span:.2f}m keyframes={len(kframes)} ===", flush=True)
+    else:
+        base_z = float(np.mean(box_pos[:15, 2]))
+        lifted = np.where(box_pos[:, 2] > base_z + 0.06)[0]
+        hero_f = int(lifted[len(lifted) // 2]) + 1 if len(lifted) > 0 else max(1, T // 2)
+        scene.frame_set(hero_f)
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        traj_mid = np.mean(pelvis_traj, axis=0) if no_synth else 0.5 * (mid_xy + np.mean(pelvis_traj, axis=0))
+        look = mathutils.Vector((float(traj_mid[0]), float(traj_mid[1]), floor_z + 0.85))
+        look_start = mathutils.Vector((float(pelvis_traj[0, 0]), float(pelvis_traj[0, 1]), floor_z + 0.90))
+        look_end = mathutils.Vector((float(pelvis_traj[-1, 0]), float(pelvis_traj[-1, 1]), floor_z + 0.90))
+        fwd_b = np.array([math.cos(tb_yaw), math.sin(tb_yaw)])
+        pref_ang = math.atan2(-fwd_b[1] + fwd_b[0] * 0.35, -fwd_b[0] - fwd_b[1] * 0.35)
+        best_cam, best_score = None, -1e9
+        for radius in (2.55, 2.15, 1.80):
+            for k in range(16):
+                ang = pref_ang + k * (2.0 * math.pi / 16.0)
+                cand = mathutils.Vector((float(look.x + radius * math.cos(ang)), float(look.y + radius * math.sin(ang)), floor_z + 1.85))
+                ok_all = True
+                for lp in (look, look_start, look_end):
+                    rv = cand - lp
+                    hit, _, _, _, _, _ = scene.ray_cast(depsgraph, lp + rv.normalized() * 0.35, rv.normalized(), distance=max(0.2, rv.length - 0.25))
+                    if hit:
+                        ok_all = False
+                        break
+                h_down, h_dloc, _, _, _, _ = scene.ray_cast(depsgraph, cand, mathutils.Vector((0.0, 0.0, -1.0)), distance=3.2)
+                above_floor = h_down and (abs(h_dloc.z - floor_z) < 1.25)
+                sc = (150.0 if ok_all else -100.0) + (40.0 if above_floor else -40.0) + 4.0 * radius
+                if sc > best_score:
+                    best_score = sc; best_cam = cand
+            if best_score > 180.0:
+                break
+        if best_cam is None:
+            best_cam = mathutils.Vector((float(look.x + 2.0), float(look.y - 1.6), floor_z + 1.82))
+        cam_obj.location = best_cam
+        cam_obj.rotation_euler = (look - best_cam).to_track_quat("-Z", "Y").to_euler()
+        print(f"=== AUTO-CAMERA: loc={[round(v, 2) for v in best_cam]} look={[round(v, 2) for v in look]} score={best_score:.1f} ===", flush=True)
 
     out_blend = Path(args.out_blend).expanduser().resolve()
     out_blend.parent.mkdir(parents=True, exist_ok=True)
