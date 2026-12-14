@@ -448,7 +448,8 @@ def solve_dexgrasp_inspire(
     horiz_span = float(max(extents[0], extents[1]))
 
     if grasp_mode == "auto":
-        grasp_mode = "single_hand_pinch" if horiz_span <= 0.125 else "bimanual_power_wrap"
+        # Inspire 5-finger real thumb-index max aperture is 9.2 cm -> <= 8.5 cm fits single-hand pinch!
+        grasp_mode = "single_hand_pinch" if horiz_span <= 0.085 else "bimanual_power_wrap"
     if grasp_mode == "bimanual_power_wrap":
         hand = "both"
 
@@ -724,7 +725,7 @@ def audit_scene_grasp_affordances(
     for o in scene.get("interactive_objects", []):
         dock = compute_table_edge_dock(esdf_map, np.asarray(o["center"], dtype=np.float32))
         horiz = max(float(o["size_m"][0]), float(o["size_m"][1]))
-        rec_mode = "single_hand_pinch" if horiz <= 0.125 else "bimanual_power_wrap"
+        rec_mode = "single_hand_pinch" if horiz <= 0.085 else "bimanual_power_wrap"
         rec_hand = "right" if rec_mode == "single_hand_pinch" else "both"
         affordances[o["id"]] = {
             "object_id": o["id"],

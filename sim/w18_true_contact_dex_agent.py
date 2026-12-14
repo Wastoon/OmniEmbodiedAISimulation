@@ -356,6 +356,9 @@ class TrueContactDexExecutor:
         viewer: Any = None,
         viewer_speed: float = 1.0,
         viewer_follow: bool = True,
+        grasp_backend: str = "auto",
+        diff_onnx: str | Path | None = None,
+        diff_meta: str | Path | None = None,
     ) -> None:
         self.g1_xml = Path(g1_inspire_xml).resolve()
         self.compiled_dir = Path(compiled_dir).resolve()
@@ -363,6 +366,16 @@ class TrueContactDexExecutor:
         self.viewer_speed = max(0.1, float(viewer_speed))
         self.viewer_follow = bool(viewer_follow)
         self._last_viewer_t = time.perf_counter()
+        self.diff_onnx = Path(diff_onnx).resolve() if diff_onnx else (REPO_ROOT / "checkpoints/dexgrasp_anything_inspire_diff.onnx")
+        self.diff_meta = Path(diff_meta).resolve() if diff_meta else (REPO_ROOT / "checkpoints/dexgrasp_anything_inspire_diff_meta.json")
+        if grasp_backend == "auto":
+            self.grasp_backend = "diffusion" if (self.diff_onnx.exists() and self.diff_meta.exists()) else "optimizer"
+        else:
+            self.grasp_backend = grasp_backend
+        self._diff_sampler = None
+        if self.grasp_backend == "diffusion" and self.diff_onnx.exists() and self.diff_meta.exists():
+            from dexgrasp_inspire_diffusion import DexGraspAnythingInspireSampler
+            self._diff_sampler = DexGraspAnythingInspireSampler(self.diff_onnx, self.diff_meta, self.g1_xml, device="cpu")
         self.esdf_map = ESDFMap(self.compiled_dir)
         self.model, self.data, self.meta = build_true_contact_inspire_room_scene(
             self.g1_xml, self.compiled_dir, spawn_xy, spawn_yaw, detach_obj_meta=detach_obj_meta, dest_surface=dest_surface
@@ -801,14 +814,29 @@ class TrueContactDexExecutor:
                 "dock_info": dock_info,
             }
 
-        sol: DexGraspSolution = solve_dexgrasp_inspire(
-            self.g1_xml, self.compiled_dir / obj_meta["stl"], obj_meta, dock_info, table_z=obj_z_min, grasp_mode=grasp_mode, hand=hand
-        )
-        print(
-            f"  [DexGraspAnything SOLVED] mode={sol.grasp_mode} hand={sol.hand} dock_dist={sol.dock_dist_m:.3f}m | "
-            f"SPF={sol.spf_mean_mm}mm ERF={sol.erf_max_pen_mm}mm SRF={sol.srf_min_dist_mm}mm tbl_clr={sol.table_clearance_cm}cm FC={sol.force_closure_score}",
-            flush=True,
-        )
+        t_solve0 = time.perf_counter()
+        if self._diff_sampler is not None:
+            sol, grasp_diag = self._diff_sampler.solve_world_grasp(
+                self.compiled_dir / obj_meta["stl"], obj_meta, dock_info, table_z=obj_z_min, grasp_mode=grasp_mode, hand=hand
+            )
+            solve_ms = round((time.perf_counter() - t_solve0) * 1000.0, 2)
+            print(
+                f"  [DexGraspAnything-DIFFUSION SOLVED in {solve_ms:.1f}ms (DDIM={grasp_diag['ddim_ms']:.1f}ms, div={grasp_diag['pos_diversity_cm']}cm)] "
+                f"mode={sol.grasp_mode} hand={sol.hand} dock_dist={sol.dock_dist_m:.3f}m | "
+                f"SPF={sol.spf_mean_mm}mm ERF={sol.erf_max_pen_mm}mm SRF={sol.srf_min_dist_mm}mm tbl_clr={sol.table_clearance_cm}cm FC={sol.force_closure_score}",
+                flush=True,
+            )
+        else:
+            sol = solve_dexgrasp_inspire(
+                self.g1_xml, self.compiled_dir / obj_meta["stl"], obj_meta, dock_info, table_z=obj_z_min, grasp_mode=grasp_mode, hand=hand
+            )
+            solve_ms = round((time.perf_counter() - t_solve0) * 1000.0, 2)
+            grasp_diag = {"backend": "DexGraspAnything-Optimizer(PlanA)", "total_ms": solve_ms}
+            print(
+                f"  [DexGraspAnything-OPTIMIZER SOLVED in {solve_ms:.1f}ms] mode={sol.grasp_mode} hand={sol.hand} dock_dist={sol.dock_dist_m:.3f}m | "
+                f"SPF={sol.spf_mean_mm}mm ERF={sol.erf_max_pen_mm}mm SRF={sol.srf_min_dist_mm}mm tbl_clr={sol.table_clearance_cm}cm FC={sol.force_closure_score}",
+                flush=True,
+            )
 
         # 2) Two-Radius ESDF Transit -> Outer Staging -> Precision Table-Edge Docking!
         dock_xy = np.asarray(sol.dock_xy, dtype=np.float32)
@@ -1203,6 +1231,8 @@ class TrueContactDexExecutor:
             "placement_err_z_cm": round(err_z_cm, 2),
             "final_table_contacts": int(n_ot_final),
             "obj_final_xyz": [round(float(v), 3) for v in final_op],
+            "grasp_solve_ms": solve_ms,
+            "grasp_diag": grasp_diag,
             "dexgrasp_solution": asdict(sol),
         }
 
@@ -1527,7 +1557,7 @@ def _execute_task_graph(
                 r = exe.execute_true_contact_pick_carry_place(ra["entity"], dst_s, grasp_mode=ra["grasp_mode"], hand=ra["hand"])
             pick_res = r
             step_results.append({"action": atype, **r})
-        elif atype == "touch_inspect":
+        elif atype in ("touch_inspect", "touch_in_situ", "inspect_in_situ"):
             r = exe.execute_touch_inspect(act["entity"])
             step_results.append({"action": atype, **r})
         elif atype == "perform_skill":
@@ -1560,6 +1590,9 @@ def main() -> None:
     ap.add_argument("--dest_surface_id", default="ai55_002_furniture_109")
     ap.add_argument("--grasp_mode", default="auto", choices=["auto", "single_hand_pinch", "bimanual_power_wrap"])
     ap.add_argument("--hand", default="right", choices=["right", "left", "both"])
+    ap.add_argument("--grasp_backend", default="auto", choices=["auto", "diffusion", "optimizer"], help="Use Plan B ONNX Physics-Guided Diffusion (default when checkpoint exists) or Plan A online optimizer")
+    ap.add_argument("--diff_onnx", default=str(REPO_ROOT / "checkpoints/dexgrasp_anything_inspire_diff.onnx"))
+    ap.add_argument("--diff_meta", default=str(REPO_ROOT / "checkpoints/dexgrasp_anything_inspire_diff_meta.json"))
     ap.add_argument("--prompt", default=None, help="Natural language Chinese/English command planned by Grasp-Aware LLM Task-Graph Planner")
     ap.add_argument("--interactive", action="store_true", help="Interactive terminal + live MuJoCo 3D viewer REPL for natural language commands")
     ap.add_argument("--use_local_qwen", action="store_true", help="Enable local Qwen2.5 LLM inside LLMTaskGraphPlanner (otherwise fast multi-clause grasp-aware planner)")
@@ -1622,6 +1655,7 @@ def main() -> None:
                     active_exe = TrueContactDexExecutor(
                         args.g1_xml, cdir, args.loco_onnx, spawn_xy, spawn_yaw,
                         detach_obj_meta=obj_meta, dest_surface=dest_surf,
+                        grasp_backend=args.grasp_backend, diff_onnx=args.diff_onnx, diff_meta=args.diff_meta,
                     )
                     active_obj_id = obj_meta["id"]
                     if args.viewer:
@@ -1656,7 +1690,11 @@ def main() -> None:
         print(f"  Prompt : {args.prompt}", flush=True)
         print(f"  Plan   : {[a['action'] + '(' + (a.get('entity', {}).get('id') or a.get('clip') or a.get('skill_name') or a.get('skill', '')) + ')' for a in actions]}", flush=True)
         print(f"  Object : {obj_meta['id']} | Dest: {dest_surf['id']} | Spawn: [{spawn_xy[0]:.2f}, {spawn_xy[1]:.2f}]", flush=True)
-        exe = TrueContactDexExecutor(args.g1_xml, cdir, args.loco_onnx, spawn_xy, spawn_yaw, detach_obj_meta=obj_meta, dest_surface=dest_surf)
+        exe = TrueContactDexExecutor(
+            args.g1_xml, cdir, args.loco_onnx, spawn_xy, spawn_yaw,
+            detach_obj_meta=obj_meta, dest_surface=dest_surf,
+            grasp_backend=args.grasp_backend, diff_onnx=args.diff_onnx, diff_meta=args.diff_meta,
+        )
         if args.viewer:
             exe.attach_viewer(follow=(not args.no_follow), speed=args.viewer_speed)
         res = _execute_task_graph(exe, plan, actions, scene, affordances)
@@ -1671,7 +1709,11 @@ def main() -> None:
         print(f"  Dest   : {dest_surf['id']} (top_z={dest_surf['top_z']}m)", flush=True)
         print(f"  Spawn  : [{spawn_xy[0]:.2f}, {spawn_xy[1]:.2f}] yaw={spawn_yaw:.2f}rad", flush=True)
 
-        exe = TrueContactDexExecutor(args.g1_xml, cdir, args.loco_onnx, spawn_xy, spawn_yaw, detach_obj_meta=obj_meta, dest_surface=dest_surf)
+        exe = TrueContactDexExecutor(
+            args.g1_xml, cdir, args.loco_onnx, spawn_xy, spawn_yaw,
+            detach_obj_meta=obj_meta, dest_surface=dest_surf,
+            grasp_backend=args.grasp_backend, diff_onnx=args.diff_onnx, diff_meta=args.diff_meta,
+        )
         if args.viewer:
             exe.attach_viewer(follow=(not args.no_follow), speed=args.viewer_speed)
         res = exe.execute_true_contact_pick_carry_place(obj_meta, dest_surf, grasp_mode=args.grasp_mode, hand=args.hand)
