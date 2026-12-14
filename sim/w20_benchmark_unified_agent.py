@@ -43,20 +43,26 @@ from w20_unified_nl_scene_agent import UnifiedOmniNSMv6Executor
 
 
 def render_w20_benchmark_chart(suite_a: dict[str, Any], suite_b: list[dict[str, Any]], out_png: Path) -> None:
-    fig, axs = plt.subplots(1, 3, figsize=(15.8, 4.8))
+    fig, axs = plt.subplots(1, 3, figsize=(16.2, 4.9))
 
-    # Panel 1: Pure Single-ONNX 41-DoF Mode 0 + Push & Mode 3 Skills
-    a_labels = ["Mode 0\nWalk+2x30N", "Mode 3\nWave", "Mode 3\nCelebrate", "Mode 3\nTouch"]
+    # Panel 1: Pure Single-ONNX 41-DoF Suite A (Planted-Stance + Omni Push + Skills)
+    a_labels = ["Mode 0\nWalk+2x30N", "Mode 1\nPlanted 5s", "Mode 2\nBwd+Pivot", "Mode 3\n3 Skills"]
+    sk_pct = 100.0 * sum(1 for v in suite_a["skills"].values() if v) / max(1, len(suite_a["skills"]))
     a_vals = [
         100.0 if suite_a["loco_push_survived"] else 0.0,
-        100.0 if suite_a["skills"]["wave"] else 0.0,
-        100.0 if suite_a["skills"]["celebrate"] else 0.0,
-        100.0 if suite_a["skills"]["touch"] else 0.0,
+        100.0 if suite_a.get("planted_stand_ok", False) else 0.0,
+        100.0 if suite_a.get("omni_bwd_pivot_ok", False) else 0.0,
+        sk_pct,
     ]
-    axs[0].bar(a_labels, a_vals, color=["#2ecc71", "#3498db", "#9b59b6", "#1abc9c"], width=0.52)
-    axs[0].set_ylim(0, 118)
-    axs[0].set_ylabel("Zero-Shot Mac Sim2Sim Survival (%)")
-    axs[0].set_title(f"Pure Single 41-DoF MoE ONNX ({suite_a['cpu_ms']:.2f} ms/step)")
+    axs[0].bar(a_labels, a_vals, color=["#2ecc71", "#27ae60", "#3498db", "#9b59b6"], width=0.52)
+    axs[0].set_ylim(0, 124)
+    axs[0].set_ylabel("Zero-Shot Mac Sim2Sim Pass (%)")
+    st_info = suite_a.get("planted_audit", {})
+    axs[0].set_title(
+        f"Omni-NSM v6.1 Single ONNX ({suite_a['cpu_ms']:.2f} ms)\n"
+        f"Planted 5s: lift={st_info.get('foot_lift_pct',0):.1f}% slip={st_info.get('foot_vel_ms',0):.4f}m/s drift={st_info.get('pelvis_drift_cm',0):.2f}cm",
+        fontsize=9.2,
+    )
     for i, v in enumerate(a_vals):
         axs[0].text(i, v + 3, f"{v:.0f}%", ha="center", fontweight="bold", fontsize=9)
     axs[0].grid(axis="y", alpha=0.3)
@@ -74,20 +80,20 @@ def render_w20_benchmark_chart(suite_a: dict[str, Any], suite_b: list[dict[str, 
     axs[1].set_title("Zero-Teleport Pure-Physics Verification (AI55_002)")
     axs[1].legend(fontsize=8.0); axs[1].grid(axis="y", alpha=0.3)
 
-    # Panel 3: End-to-End Task Outcome & Carry Bobbing |vz|
+    # Panel 3: End-to-End Task Outcome
     ok_vals = [100.0 if r["succeeded"] else (50.0 if r.get("lift_cm", 0.0) >= 4.0 else 0.0) for r in suite_b]
     cols = ["#27ae60" if r["succeeded"] else ("#f39c12" if r.get("lift_cm", 0.0) >= 4.0 else "#c0392b") for r in suite_b]
     axs[2].bar(x, ok_vals, color=cols, width=0.50)
-    axs[2].set_ylim(0, 120)
+    axs[2].set_ylim(0, 122)
     axs[2].set_xticks(x); axs[2].set_xticklabels(b_labels, fontsize=8.2)
     axs[2].set_ylabel("Completion Score (%)")
-    axs[2].set_title("LLM + Diffusion + Unified 41-DoF MoE End-to-End")
+    axs[2].set_title("LLM + Plan B Diffusion + Omni-NSM v6.1 End-to-End")
     for i, r in enumerate(suite_b):
         tag = "FULL PASS" if r["succeeded"] else (f"LIFT +{r.get('lift_cm',0):.1f}cm" if r.get("lift_cm",0) >= 4.0 else "PARTIAL")
         axs[2].text(i, ok_vals[i] + 3, tag, ha="center", fontsize=8.0, fontweight="bold")
     axs[2].grid(axis="y", alpha=0.3)
 
-    fig.suptitle("Week 20 (Milestone 25): Unified 41-DoF Omni-NSM v6 (K=12 MoE) + Plan B Diffusion + LLM Scene Benchmark", fontsize=11.5, fontweight="bold")
+    fig.suptitle("Week 20 v2 (Omni-NSM v6.1): Planted-Feet Stand-Still + Zero-Drift Omni-Carry 41-DoF MoE Scene Benchmark", fontsize=11.5, fontweight="bold")
     plt.tight_layout()
     out_png.parent.mkdir(parents=True, exist_ok=True)
     plt.savefig(str(out_png), dpi=145)
@@ -98,7 +104,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--g1_xml", default=str(REPO_ROOT / "assets_robots/g1_description/g1_29dof_inspire.xml"))
     ap.add_argument("--compiled_scene", default=str(REPO_ROOT / "assets_compiled/ai55_002_lounge_v2"))
-    ap.add_argument("--omni_v6_onnx", default=str(REPO_ROOT / "checkpoints/g1_41dof_omni_nsm_v6_moe.onnx"))
+    ap.add_argument("--omni_v6_onnx", default=str(REPO_ROOT / "checkpoints/g1_41dof_omni_nsm_v6_1_moe.onnx"))
     ap.add_argument("--diff_onnx", default=str(REPO_ROOT / "checkpoints/dexgrasp_anything_inspire_diff.onnx"))
     ap.add_argument("--diff_meta", default=str(REPO_ROOT / "checkpoints/dexgrasp_anything_inspire_diff_meta.json"))
     ap.add_argument("--out_json", required=True)
@@ -136,6 +142,43 @@ def main() -> None:
         exe_a.step_omni_v6(mode_id=0, vel_cmd=(0.35, 0.0, 0.15))
     loco_push_ok = not exe_a.fell
 
+    # 2) Mode-1 Planted-Feet 5.0 s High-Bar Reach Audit (ZERO trot-in-place verification!)
+    from w20_omni_nsm_v6_mjwarp_env import INSPIRE_OPEN_12_NP, INSPIRE_SQUEEZE_12_NP
+    exe_a.reset_at_spawn(sxy0, syaw0)
+    p0_st = exe_a.data.qpos[0:2].copy()
+    max_dr_cm = 0.0
+    for st in range(250):
+        if exe_a.fell: break
+        a = min(1.0, st / 60.0)
+        pL_t = np.array([0.36 - 0.02 * a, 0.16 - 0.04 * a, 0.02 + 0.22 * a], np.float32)
+        pR_t = np.array([0.36 - 0.02 * a, -0.16 + 0.04 * a, 0.02 + 0.22 * a], np.float32)
+        exe_a.step_omni_v6(mode_id=1, vel_cmd=(0.0, 0.0, 0.0), l_palm_tgt_torso=pL_t, r_palm_tgt_torso=pR_t, finger_tgt_12=INSPIRE_OPEN_12_NP, squeeze_gate=0.0)
+        max_dr_cm = max(max_dr_cm, float(np.linalg.norm(exe_a.data.qpos[0:2] - p0_st)) * 100.0)
+    fl_pct = 100.0 * exe_a.stand_foot_lift_steps / max(1, exe_a.stand_steps)
+    fv_ms = float(np.mean(exe_a.stand_foot_vel_log)) if exe_a.stand_foot_vel_log else 0.0
+    planted_audit = {
+        "survived": not exe_a.fell,
+        "foot_lift_pct": round(fl_pct, 2),
+        "max_foot_lift_mm": round(float(exe_a.stand_max_foot_lift_mm), 2),
+        "foot_vel_ms": round(fv_ms, 4),
+        "pelvis_drift_cm": round(max_dr_cm, 2),
+    }
+    planted_ok = (not exe_a.fell) and (fl_pct <= 2.0) and (fv_ms <= 0.02)
+
+    # 3) Mode-2 Omnidirectional Carry: Backward Undock (-0.20 m/s, 2.0s) + In-Place Pivot (+0.55 rad/s, 2.0s)
+    exe_a.reset_at_spawn(sxy0, syaw0)
+    p0_bp = exe_a.data.qpos[0:2].copy()
+    pLc = np.array([0.27, 0.10, 0.14], np.float32); pRc = np.array([0.27, -0.10, 0.14], np.float32)
+    for _ in range(100):
+        if exe_a.fell: break
+        exe_a.step_omni_v6(mode_id=2, vel_cmd=(-0.20, 0.0, 0.0), l_palm_tgt_torso=pLc, r_palm_tgt_torso=pRc, finger_tgt_12=INSPIRE_SQUEEZE_12_NP, squeeze_gate=1.0)
+    bwd_dist = float(np.linalg.norm(exe_a.data.qpos[0:2] - p0_bp))
+    for _ in range(100):
+        if exe_a.fell: break
+        exe_a.step_omni_v6(mode_id=2, vel_cmd=(0.0, 0.0, 0.55), l_palm_tgt_torso=pLc, r_palm_tgt_torso=pRc, finger_tgt_12=INSPIRE_SQUEEZE_12_NP, squeeze_gate=1.0)
+    omni_bp_ok = (not exe_a.fell) and (bwd_dist > 0.10)
+
+    # 4) Mode-3 Expressive Skills (Planted Stance!)
     skill_ok = {}
     for sk in ("wave", "celebrate", "touch"):
         exe_a.reset_at_spawn(sxy0, syaw0)
@@ -143,8 +186,16 @@ def main() -> None:
         r_sk = exe_a.execute_skill_unified(sk, duration_s=2.4)
         skill_ok[sk] = bool(r_sk["succeeded"])
 
-    suite_a = {"cpu_ms": round(cpu_ms, 3), "loco_push_survived": loco_push_ok, "skills": skill_ok}
-    print(f"=== SUITE A (Pure Single-ONNX 41-DoF): {suite_a} ===", flush=True)
+    suite_a = {
+        "cpu_ms": round(cpu_ms, 3),
+        "loco_push_survived": loco_push_ok,
+        "planted_stand_ok": planted_ok,
+        "planted_audit": planted_audit,
+        "omni_bwd_pivot_ok": omni_bp_ok,
+        "omni_bwd_dist_m": round(bwd_dist, 3),
+        "skills": skill_ok,
+    }
+    print(f"=== SUITE A (Pure Single-ONNX 41-DoF v6.1): {suite_a} ===", flush=True)
 
     # =========================================================================
     # SUITE B: Full 3-Layer Natural-Language Scene Interactions in AI55_002

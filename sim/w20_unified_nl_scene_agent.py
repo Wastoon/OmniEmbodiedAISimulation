@@ -130,6 +130,8 @@ class UnifiedOmniNSMv6Executor:
         self.r_arm_lo, self.r_arm_hi = self.q41_lo[22:29], self.q41_hi[22:29]
 
         self.torso_bid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "torso_link")
+        self.l_ankle_bid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "left_ankle_roll_link")
+        self.r_ankle_bid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "right_ankle_roll_link")
         self.obj_bid = self.meta["obj_bid"]
         self.l_hand_bid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "L_hand_base_link")
         self.r_hand_bid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "R_hand_base_link")
@@ -154,15 +156,30 @@ class UnifiedOmniNSMv6Executor:
         self.peak_contact_count = 0
         self.peak_contact_force_n = 0.0
         self.carry_vz_abs_log: list[float] = []
+        # Planted-feet stand-still telemetry (Omni-NSM v6.1!)
+        self.z_ankle_rest = 0.0384
+        self.prev_foot_l_xy: np.ndarray | None = None
+        self.prev_foot_r_xy: np.ndarray | None = None
+        self.stand_steps = 0
+        self.stand_foot_lift_steps = 0
+        self.stand_foot_vel_log: list[float] = []
+        self.stand_max_foot_lift_mm = 0.0
 
         self.reset_at_spawn(spawn_xy, spawn_yaw)
 
+    def reset_stand_telemetry(self) -> None:
+        self.stand_steps = 0
+        self.stand_foot_lift_steps = 0
+        self.stand_foot_vel_log = []
+        self.stand_max_foot_lift_mm = 0.0
+
     def reset_at_spawn(self, spawn_xy: np.ndarray, spawn_yaw: float) -> None:
         mujoco.mj_resetData(self.model, self.data)
-        self.data.qpos[0:3] = [float(spawn_xy[0]), float(spawn_xy[1]), 0.80]
+        self.data.qpos[0:3] = [float(spawn_xy[0]), float(spawn_xy[1]), 0.775]
         self.data.qpos[3:7] = yaw_to_quat_np(float(spawn_yaw))
+        q_stance12 = np.array([-0.22, 0.025, 0.0, 0.44, -0.18, -0.025, -0.22, -0.025, 0.0, 0.44, -0.18, 0.025], np.float32)
         for i, qi in enumerate(self.q41_qpos_idx):
-            self.data.qpos[qi] = float(self.default_41[i])
+            self.data.qpos[qi] = float(q_stance12[i] if i < 12 else self.default_41[i])
         for m_j, (drv_j, mult) in gu.INSPIRE_12_MIMIC_MAP.items():
             self.data.qpos[self.meta["jname_to_qpos"][m_j]] = self.data.qpos[self.meta["jname_to_qpos"][drv_j]] * mult
         self.data.qvel[:] = 0.0
@@ -176,12 +193,16 @@ class UnifiedOmniNSMv6Executor:
         self.data.qpos[oq + 3 : oq + 7] = [1.0, 0.0, 0.0, 0.0]
         mujoco.mj_forward(self.model, self.data)
         self.prev_obj_pos = self.data.xpos[self.obj_bid].copy()
-        # Brief 12-step (0.24s) zero-command stand settle so feet load smoothly on floor after spawn
-        for _ in range(12):
+        self.prev_foot_l_xy = self.data.xpos[self.l_ankle_bid, 0:2].copy()
+        self.prev_foot_r_xy = self.data.xpos[self.r_ankle_bid, 0:2].copy()
+        # Brief 18-step (0.36s) planted-feet stand settle so both feet seat solidly on floor
+        for _ in range(18):
             self.step_omni_v6(mode_id=0, vel_cmd=(0.0, 0.0, 0.0))
+        self.z_ankle_rest = float(0.5 * (self.data.xpos[self.l_ankle_bid, 2] + self.data.xpos[self.r_ankle_bid, 2]))
         self.fell = False
         self.max_obj_step_jump_cm = 0.0
         self.prev_obj_pos = self.data.xpos[self.obj_bid].copy()
+        self.reset_stand_telemetry()
 
     def attach_viewer(self, follow: bool = True, speed: float = 1.0) -> Any:
         try:
@@ -282,8 +303,14 @@ class UnifiedOmniNSMv6Executor:
         ik_arm14_assist: np.ndarray | None = None,
         ik_assist_blend: float = 0.0,
     ) -> dict[str, Any]:
-        """Execute ONE 50 Hz unified whole-body step driven by our SINGLE 41-DoF Omni-NSM v6 MoE ONNX!"""
-        self.vel_cmd_filt = 0.72 * self.vel_cmd_filt + 0.28 * np.array(vel_cmd, dtype=np.float32)
+        """Execute ONE 50 Hz unified whole-body step driven by our SINGLE 41-DoF Omni-NSM v6.1 MoE ONNX!"""
+        # Mode 1 (GRASP_LIFT) & Mode 3 (EXPRESSIVE_SKILL) are strictly planted-feet stationary modes!
+        raw_cmd = (0.0, 0.0, 0.0) if mode_id in (1, 3) else vel_cmd
+        self.vel_cmd_filt = 0.72 * self.vel_cmd_filt + 0.28 * np.array(raw_cmd, dtype=np.float32)
+        if mode_id in (1, 3):
+            self.vel_cmd_filt[:] = 0.0
+        is_standing = (mode_id in (1, 3)) or (math.hypot(float(self.vel_cmd_filt[0]), float(self.vel_cmd_filt[1])) < 0.05 and abs(float(self.vel_cmd_filt[2])) < 0.06)
+
         bq = self.data.qpos[3:7].astype(np.float32)
         pg = quat_rotate_np(inv_quat_np(bq), np.array([0.0, 0.0, -1.0], np.float32))
         ang_vel = self.data.qvel[3:6].astype(np.float32)
@@ -300,21 +327,28 @@ class UnifiedOmniNSMv6Executor:
         sk14 = np.zeros(14, np.float32) if arm_skill_ref_14 is None else np.asarray(arm_skill_ref_14, np.float32)
 
         obj_p = self.data.xpos[self.obj_bid].astype(np.float32)
-        obj_rel_t = (tR.T @ (obj_p - tp)) if mode_id in (1, 2) else np.zeros(3, np.float32)
-        obj_rel_t = np.clip(obj_rel_t, -1.5, 1.5)
+        obj_rel_raw = tR.T @ (obj_p - tp)
+        # Match v6.1 training distribution: zero obj_rel_t when object is not in-hand (> 0.65m away),
+        # and clamp to trained chest-carry envelope when holding high-bar objects!
+        if mode_id in (1, 2) and float(np.linalg.norm(obj_rel_raw)) < 0.65:
+            obj_rel_t = np.clip(obj_rel_raw, np.array([0.12, -0.25, -0.15], np.float32), np.array([0.48, 0.25, 0.28], np.float32))
+        else:
+            obj_rel_t = np.zeros(3, np.float32)
 
         q_rel = q41 - self.default_41
         dq_obs = np.clip(dq41 * 0.05, -5.0, 5.0)
         la_obs = self.last_act41.copy()
-        # When Mode-0 omnidirectional experts (`E6/E7/E10/E11`) perform backward undock or sharp 180° pivot
-        # while arms are held high or carrying an object, decouple arm/finger obs so legs never trip on OOD arm pose!
-        if mode_id == 0 and ik_arm14_assist is not None and ik_assist_blend > 0.15:
+        # When walking (`~is_standing`) with precision tabletop IK arm assist active (`ik_assist_blend > 0.15`),
+        # feed nominal carry/rest arm obs so legs stay strictly inside trained MoE distribution regardless of object width/height!
+        if mode_id in (0, 2) and (not is_standing) and ik_arm14_assist is not None and ik_assist_blend > 0.15:
             q_rel[15:] = 0.0
             dq_obs[15:] = 0.0
             la_obs[15:] = 0.0
 
         mode_oh = np.zeros(4, dtype=np.float32); mode_oh[mode_id] = 1.0
+        # Gated Zero-Phase Standing Clock: [0, 0] when standing/grasping -> routes MoE to planted-feet stance experts!
         ph_rad = self.phase * 2.0 * math.pi
+        ph_feat = np.array([0.0, 0.0], np.float32) if is_standing else np.array([math.sin(ph_rad), math.cos(ph_rad)], np.float32)
         obs = np.concatenate([
             ang_vel * 0.25,
             pg,
@@ -322,7 +356,7 @@ class UnifiedOmniNSMv6Executor:
             q_rel,
             dq_obs,
             la_obs,
-            np.array([math.sin(ph_rad), math.cos(ph_rad)], np.float32),
+            ph_feat,
             mode_oh,
             pL_tgt,
             pL_tgt - l_palm_t,
@@ -353,10 +387,25 @@ class UnifiedOmniNSMv6Executor:
         for ma, d41, mult in self.mimic_pairs_41:
             ctrl53[ma] = float(tgt41[d41] * mult)
 
+        fl_pre = self.data.xpos[self.l_ankle_bid, 0:2].copy()
+        fr_pre = self.data.xpos[self.r_ankle_bid, 0:2].copy()
         self.data.ctrl[:] = ctrl53
         for _ in range(4):
             mujoco.mj_step(self.model, self.data)
-        self.phase = (self.phase + 0.02 / 0.8) % 1.0
+        if not is_standing:
+            self.phase = (self.phase + 0.02 / 0.8) % 1.0
+
+        # Real-time planted-feet stand-still telemetry
+        if is_standing:
+            fl_z = float(self.data.xpos[self.l_ankle_bid, 2])
+            fr_z = float(self.data.xpos[self.r_ankle_bid, 2])
+            lift_mm = max(0.0, max(fl_z, fr_z) - self.z_ankle_rest) * 1000.0
+            fv = 0.5 * (float(np.linalg.norm(self.data.xpos[self.l_ankle_bid, 0:2] - fl_pre)) + float(np.linalg.norm(self.data.xpos[self.r_ankle_bid, 0:2] - fr_pre))) / 0.02
+            self.stand_steps += 1
+            if lift_mm > 10.0:
+                self.stand_foot_lift_steps += 1
+            self.stand_max_foot_lift_mm = max(self.stand_max_foot_lift_mm, lift_mm)
+            self.stand_foot_vel_log.append(fv)
 
         # Full-scene collision & zero-teleport physics audit
         vcol_ids = self.meta["scene_vcol_ids"]
@@ -443,6 +492,7 @@ class UnifiedOmniNSMv6Executor:
                 path = self.esdf_map.plan_path(start_xy, goal_xy, safety_radius_m=0.26, preferred_margin_m=0.62) or [start_xy.copy(), goal_xy.copy()]
         wp_idx = 1 if len(path) > 1 else 0
         arrived = False
+        yaw_int = 0.0
         for _ in range(int(round(max_s * 50))):
             if self.fell:
                 break
@@ -459,9 +509,11 @@ class UnifiedOmniNSMv6Executor:
             c, s = math.cos(yaw), math.sin(yaw)
             if docking_mode:
                 des_y = goal_yaw if goal_yaw is not None else math.atan2(dy, dx)
-                vx = float(np.clip((c * dx + s * dy) * 1.15, -max_spd, max_spd))
-                vy = float(np.clip((-s * dx + c * dy) * 1.15, -max_spd, max_spd))
-                wz = float(np.clip(wrap_angle_np(des_y - yaw) * 1.5, -0.45, 0.45))
+                yerr_d = wrap_angle_np(des_y - yaw)
+                yaw_int = float(np.clip(yaw_int + yerr_d * 0.015, -0.38, 0.38))
+                vx = float(np.clip((c * dx + s * dy) * 1.35, -max_spd, max_spd))
+                vy = float(np.clip((-s * dx + c * dy) * 1.35, -max_spd, max_spd))
+                wz = float(np.clip(yerr_d * 1.75 + yaw_int, -0.70, 0.70))
                 clr, gx, gy = self.esdf_map.query(float(pxy[0]), float(pxy[1]))
                 if clr < 0.22:
                     st = min(1.0, (0.22 - clr) / 0.08)
@@ -470,15 +522,17 @@ class UnifiedOmniNSMv6Executor:
             else:
                 des_y = math.atan2(dy, dx)
                 yerr = wrap_angle_np(des_y - yaw)
+                yaw_int = float(np.clip(yaw_int + yerr * 0.015, -0.42, 0.42))
                 # Keep Mode 2 (`CARRY_WALK` experts) uninterrupted while holding an object — zero Mode-0 switch shock!
                 step_mode = mode_id
-                if abs(yerr) > 0.55:
-                    vx, vy, wz = (0.04 if mode_id == 2 else 0.18), 0.0, float(np.clip(yerr * 1.45, -0.45 if mode_id == 2 else -0.60, 0.45 if mode_id == 2 else 0.60))
+                if abs(yerr) > 0.60:
+                    # Pure in-place pivot (both Mode 0 & Mode 2 natively trained on ±0.75 rad/s in-place pivot in v6.1!)
+                    vx, vy, wz = 0.0, 0.0, float(np.clip(yerr * 1.75 + yaw_int, -0.78, 0.78))
                 else:
                     spd = float(np.clip(min(math.hypot(dx, dy), dist_g) * 0.95, 0.16, max_spd))
                     vx = spd * math.cos(yerr)
                     vy = float(np.clip(spd * math.sin(yerr) * 0.50, -0.14, 0.14))
-                    wz = float(np.clip(yerr * 1.45, -0.45 if mode_id == 2 else -0.55, 0.45 if mode_id == 2 else 0.55))
+                    wz = float(np.clip(yerr * 1.75 + yaw_int, -0.75, 0.75))
                 clr, gx, gy = self.esdf_map.query(float(pxy[0]), float(pxy[1]))
                 repel_thr = min(0.72, max(0.24, dist_g + 0.05))
                 if clr < repel_thr:
@@ -563,18 +617,27 @@ class UnifiedOmniNSMv6Executor:
                 "ik_arm14_assist": q_arm_seed, "ik_assist_blend": 0.90,
             }
 
-        self.current_phase = f"m1_hands_high_dock:{obj_meta['id']}"
-        axy0 = self.data.qpos[0:2].astype(np.float32).copy()
-        for st in range(35):
+        # Raise hands safely above the bar/tabletop BEFORE stepping into the table edge (prevents forearms hitting bar face!),
+        # then dock smoothly in Mode 0 (arm obs decoupled at line 341!), then plant both feet cleanly in Mode 1!
+        self.current_phase = f"m1_hands_high_prep:{obj_meta['id']}"
+        for st in range(30):
             if self.fell: break
             kw = _hands_high_kw()
-            kw["ik_assist_blend"] = min(0.90, (st + 1) / 35.0)
-            self.step_omni_v6(mode_id=1, vel_cmd=self._anchor_hold_cmd(axy0, dock_yaw, min_esdf_guard=0.35), **kw)
-        self.walk_esdf_unified(dock_xy, goal_yaw=dock_yaw, mode_id=1, arrive_tol_m=0.07, max_spd=0.18, max_s=6.0, docking_mode=True, step_kwargs_fn=_hands_high_kw)
+            kw["ik_assist_blend"] = min(0.92, (st + 1) / 30.0)
+            self.step_omni_v6(mode_id=1, vel_cmd=(0.0, 0.0, 0.0), **kw)
+        self.current_phase = f"m0_table_edge_dock:{obj_meta['id']}"
+        self.walk_esdf_unified(dock_xy, goal_yaw=dock_yaw, mode_id=0, arrive_tol_m=0.07, max_spd=0.24, max_s=10.0, docking_mode=True, step_kwargs_fn=_hands_high_kw)
         if self.fell:
             return {"succeeded": False, "failure_code": "FELL_DOCK"}
+        # Plant both feet cleanly in Mode 1 for 0.36s before grasping!
+        for _ in range(18):
+            if self.fell: break
+            self.step_omni_v6(mode_id=1, vel_cmd=(0.0, 0.0, 0.0), **_hands_high_kw())
+        if self.fell:
+            return {"succeeded": False, "failure_code": "FELL_DOCK"}
+        self.reset_stand_telemetry()
         d_obj_dock = float(np.linalg.norm(self.data.qpos[0:2] - obj_c[:2]))
-        print(f"  [W20 DOCKED] pelvis={np.round(self.data.qpos[0:2], 3)} d_obj={d_obj_dock:.3f}m (target={sol.dock_dist_m:.3f}m)", flush=True)
+        print(f"  [W20 v6.1 DOCKED] pelvis={np.round(self.data.qpos[0:2], 3)} d_obj={d_obj_dock:.3f}m (target={sol.dock_dist_m:.3f}m)", flush=True)
 
         # 3) Pre-Grasp -> Contact-Gated Squeeze -> Pure-Physics Vertical Lift (Mode 1 Unified MoE!)
         anchor_xy = self.data.qpos[0:2].astype(np.float32).copy()
@@ -713,30 +776,33 @@ class UnifiedOmniNSMv6Executor:
                 "ik_arm14_assist": q_arm_seed, "ik_assist_blend": 1.0,
             }
 
-        # Gentle pure Mode-2 undock & turn toward open aisle (`esdf >= 0.55 m`, ZERO Mode-0 switch while holding object!)
+        # Native Mode-2 backward undock into open aisle (`esdf >= 0.62 m`) — v6.1 Mode 2 natively trained on vx in [-0.32, -0.08]!
+        grasp_lift_pct = (100.0 * self.stand_foot_lift_steps / max(1, self.stand_steps))
+        grasp_fv_ms = float(np.mean(self.stand_foot_vel_log)) if self.stand_foot_vel_log else 0.0
+        grasp_max_fl_mm = float(self.stand_max_foot_lift_mm)
+        print(f"  [W20 v6.1 PLANTED-GRASP AUDIT] foot_lift>1cm={grasp_lift_pct:.1f}% max_lift={grasp_max_fl_mm:.2f}mm mean_foot_v={grasp_fv_ms:.4f}m/s", flush=True)
+
         self.current_phase = f"m2_undock_carry:{obj_meta['id']}"
-        for _ in range(110):
+        for _ in range(180):
             if self.fell: break
             px_u, py_u = float(self.data.qpos[0]), float(self.data.qpos[1])
             clr_u, gx_u, gy_u = self.esdf_map.query(px_u, py_u)
-            if clr_u >= 0.55:
+            if clr_u >= 0.62:
                 break
             yaw_u = quat_to_yaw_np(self.data.qpos[3:7])
             cu, su = math.cos(yaw_u), math.sin(yaw_u)
-            vx_u = float(np.clip((cu * gx_u + su * gy_u) * 0.18, -0.15, 0.15))
-            vy_u = float(np.clip((-su * gx_u + cu * gy_u) * 0.18, -0.14, 0.14))
-            wz_u = float(np.clip(wrap_angle_np(dock_yaw - yaw_u) * 1.0, -0.35, 0.35))
+            vx_u = float(np.clip((cu * gx_u + su * gy_u) * 0.28, -0.26, 0.20))
+            vy_u = float(np.clip((-su * gx_u + cu * gy_u) * 0.22, -0.14, 0.14))
+            wz_u = float(np.clip(wrap_angle_np(dock_yaw - yaw_u) * 1.1, -0.35, 0.35))
             self.step_omni_v6(mode_id=2, vel_cmd=(vx_u, vy_u, wz_u), **_live_carry_kw())
 
-        # Smooth chest tuck in open aisle
-        tuck_xy = self.data.qpos[0:2].astype(np.float32).copy()
-        tuck_yaw = quat_to_yaw_np(self.data.qpos[3:7])
-        for st in range(55):
+        # Smooth chest tuck while planted in Mode 2 (`vel_cmd=(0,0,0)` triggers planted stance!)
+        for st in range(50):
             if self.fell: break
-            a = (st + 1) / 55.0
+            a = (st + 1) / 50.0
             if bimanual:
                 mid_carry_loc = (1 - a) * mid_high_loc + a * mid_low_loc
-            self.step_omni_v6(mode_id=1, vel_cmd=self._anchor_hold_cmd(tuck_xy, tuck_yaw, min_esdf_guard=0.35), **_live_carry_kw())
+            self.step_omni_v6(mode_id=2, vel_cmd=(0.0, 0.0, 0.0), **_live_carry_kw())
 
         dc, dh, dtz = dest_surface["center"], dest_surface["half_size"], float(dest_surface["top_z"])
         edge_pts = [
@@ -761,9 +827,9 @@ class UnifiedOmniNSMv6Executor:
         dst_fwd = np.array([math.cos(dst_yaw), math.sin(dst_yaw)], np.float32)
 
         self.current_phase = f"m2_unified_carry:{obj_meta['id']}->{dest_surface['id']}"
-        self.walk_esdf_unified(dst_dock_xy - 0.50 * dst_fwd, goal_yaw=dst_yaw, mode_id=2, safety_radius_m=0.56, preferred_margin_m=1.15, arrive_tol_m=0.22, max_spd=0.22, max_s=50.0, step_kwargs_fn=_live_carry_kw)
+        self.walk_esdf_unified(dst_dock_xy - 0.50 * dst_fwd, goal_yaw=dst_yaw, mode_id=2, safety_radius_m=0.56, preferred_margin_m=1.15, arrive_tol_m=0.22, max_spd=0.30, max_s=50.0, step_kwargs_fn=_live_carry_kw)
         if self.fell:
-            return {"succeeded": False, "failure_code": "FELL_CARRY", "pure_physics_lift_cm": round(lift_cm, 2), "grasp_solve_ms": solve_ms}
+            return {"succeeded": False, "failure_code": "FELL_CARRY", "pure_physics_lift_cm": round(lift_cm, 2), "grasp_solve_ms": solve_ms, "grasp_foot_lift_pct": round(grasp_lift_pct, 2), "grasp_foot_vel_ms": round(grasp_fv_ms, 4)}
         self.walk_esdf_unified(dst_dock_xy - 0.05 * dst_fwd, goal_yaw=dst_yaw, mode_id=2, arrive_tol_m=0.14, max_spd=0.18, max_s=6.0, docking_mode=True, step_kwargs_fn=_live_carry_kw)
 
         n_ho_arr, f_ho_arr, _, _ = self._measure_hand_object_contacts()
@@ -843,6 +909,9 @@ class UnifiedOmniNSMv6Executor:
             "placement_err_xy_cm": round(err_xy_cm, 2),
             "placement_err_z_cm": round(err_z_cm, 2),
             "final_table_contacts": int(n_ot_final),
+            "grasp_foot_lift_pct": round(grasp_lift_pct, 2),
+            "grasp_foot_vel_ms": round(grasp_fv_ms, 4),
+            "grasp_max_foot_lift_mm": round(grasp_max_fl_mm, 2),
         }
 
     def execute_skill_unified(self, skill_name: str, duration_s: float = 3.2) -> dict[str, Any]:
@@ -876,7 +945,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Week 20 End-to-End Unified 41-DoF MoE + Diffusion + LLM Natural-Language Agent")
     ap.add_argument("--g1_xml", default=str(REPO_ROOT / "assets_robots/g1_description/g1_29dof_inspire.xml"))
     ap.add_argument("--compiled_scene", default=str(REPO_ROOT / "assets_compiled/ai55_002_lounge_v2"))
-    ap.add_argument("--omni_v6_onnx", default=str(REPO_ROOT / "checkpoints/g1_41dof_omni_nsm_v6_moe.onnx"))
+    ap.add_argument("--omni_v6_onnx", default=str(REPO_ROOT / "checkpoints/g1_41dof_omni_nsm_v6_1_moe.onnx"))
     ap.add_argument("--diff_onnx", default=str(REPO_ROOT / "checkpoints/dexgrasp_anything_inspire_diff.onnx"))
     ap.add_argument("--diff_meta", default=str(REPO_ROOT / "checkpoints/dexgrasp_anything_inspire_diff_meta.json"))
     ap.add_argument("--object_id", default="ai55_002_prop_170")
