@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**二十四大核心里程碑（Week 1 ~ Week 19 Plan B 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 + Adobe `HUMOTO` → Week 18 彻底根除隔空吸附瞬移 → Week 19 Plan B 在 Tesla V100 上训练并导出原生面向 Inspire 五指灵巧手的物理引导条件扩散模型 `DexGraspAnything-Inspire` ONNX，将抓姿合成从 ~2.4–4.9 s 压缩至 ~272 ms（其中 20 步批 DDIM 仅 `~70 ms`，8.9×–17.7× 提速），零样本泛化至全新未见真实物体如 `bottle_395` 实现 `ERF=0.0 mm / FC=0.989` 与 MuJoCo 4.1.0 纯物理起吊 `+14.98 cm`！）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**二十五大核心里程碑（Week 1 ~ Week 20 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 + Adobe `HUMOTO` → Week 18 零瞬移纯物理真接触 → Week 19 Plan B 原生 Inspire 五指物理引导扩散模型 `DexGraspAnything-Inspire` ONNX → Week 20 在 V100 `mujoco_warp 4.1.0` 上端到端训练并导出**单一 41-DoF 全身移动操作门控 MoE 小脑 `Omni-NSM v6`（`K=12` 专家、`3.53 MB` ONNX、`0.07 ms/step` Apple Silicon CPU 推理）**，无缝打通“Grasp-Aware LLM 任务图大脑 → Plan B 扩散抓姿 ONNX → 单一 41-DoF MoE 全身小脑”三层开放自然语言场景交互闭环！）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -56,10 +56,34 @@
     - **批向量化 GPU 灵巧抓姿数据集构建（`train/w19_gen_dexgrasp_inspire_dataset.py`）**：在接近对齐规范坐标系（Approach-Aligned Object Frame，空间位置与朝向完全不变）下以 `768` 路并行 CUDA 物理求解，仅 **`100.8 s`** 覆盖 **108 种 3D 物体几何**（`AI55_002` 真实 `.stl` 物体 + 10 大类程序化几何，严格留出 18 种盲测未见物体含 `glasses_113` / `bottle_395` / `prop_sculpture_29` / `bottle_443`），生成 **1,398 条** 全物理验证单手/双手 Inspire 5 指抓姿（`mean SPF=19.6 mm, ERF=1.5 mm, SRF=18.8 mm, FC=0.846`）；
     - **物理感知 $x_0$ 扩散训练 + 比特级 ONNX 导出（`train/w19_train_dexgrasp_diffusion.py` / `sim/dexgrasp_inspire_diffusion.py`）**：`DexGraspAnythingInspireNet`（`1.13M` 参数，`PointGeoEncoder` + 5 层 `FiLMResBlock`）在训练期直接将预测的 30D 抓姿送入 `0.000 mm` 精度 `DifferentiableInspireHandFK` 反向传播 `SPF + ERF + SRF + Table-Clearance + Force-Closure` 物理梯度（240 轮训练期间 ERF 穿模损失骤降 **96%**），导出便携式 [`checkpoints/dexgrasp_anything_inspire_diff.onnx`](checkpoints/dexgrasp_anything_inspire_diff.onnx)（`4.56 MB`，PyTorch↔ONNX 最大误差仅 **`9.24e-07`**）；
     - **Plan A vs Plan B 同场纯物理 MuJoCo 4.1.0 盲测（`sim/w19_benchmark_dexgrasp_diffusion.py`）**：Mac CPU 上单次 8 路多样化 DDIM 采样仅 **`~70 ms`**（叠加 18 步参数缩放物理引导总计 **`272 ms`**，较 Plan A 在线优化均值 **`2,413 ms`** 提速 **`8.9×`**、较冷启动 **`4,909 ms`** 提速 **`17.7×`**，且每物体输出多样化抓取簇 `div=0.8–1.9 cm`）；5 件真实 `AI55_002` 物体（含 3 件严格未见盲测）实测：**未见真实酒瓶 `ai55_002_bottle_395` 零样本达成 `ERF=0.0 mm / FC=0.989` 并纯物理起吊 `+14.98 cm`（`peak_con=6`）**、`prop_170` 全链路零瞬移跨室送达成功（`lift=+8.0 cm, peak_con=9, max_jump=2.71 cm`）、`sculpture_28` 纯物理起吊 `+11.57 cm`，同时无缝接入 `sim/w18_true_contact_dex_agent.py`（默认 `--grasp_backend auto` 自动启用扩散 ONNX，`mjpython ... --viewer --interactive` 开箱即用）！
+25. **Milestone 25 — 全身统一 41-DoF 移动操作门控 MoE 小脑 `Omni-NSM v6`（`K=12` 专家单一 ONNX + 三层开放自然语言场景交互闭环，Week 20）**：
+    - **单一 41-DoF 权重混合专家网络（`train/omni_nsm_v6_41dof_network.py`）**：将 SIGGRAPH Asia 2019 神经状态机从 23-DoF 橡胶手全面升级至 **41 主动自由度（12 腿 + 3 腰 + 14 双臂 + 12 Inspire 主动手指 → 经 12 耦合连杆直驱全部 53 电机，`180D → 41D`，`880,632` 参数，`K=12` `WeightBlendedExpertLinear`，34D 门控路由）**，以**单一网络**覆盖全部 4 种全身模式：`Mode 0 (LOCO_NAV)`、`Mode 1 (GRASP_LIFT)`、`Mode 2 (CARRY_WALK)` 与 `Mode 3 (EXPRESSIVE_SKILL)`；
+    - **Tesla V100 `mujoco_warp 4.1.0` 1,024 并发浮动基座全物理训练（`train/w20_omni_nsm_v6_mjwarp_env.py` / `train/w20_train_omni_nsm_v6_mjwarp.py`）**：通过手指刚度/电枢重标定（`kp=16, armature=0.004, nconmax=64, njmax=280`）彻底根除 64 连杆浮动基座 `BADQACC` NaN，在 2,621 万物理步（100 轮在线 DAgger + 200 轮零教师端到端 41-DoF 纯物理 PPO，`18.1 min`）后实现 **1,024 并发确定性评估 `99.91%` 双足存活率（`fell=0.0009`）、`66.23%` 纯物理自由刚体带物行走保持率、`4.00 cm` 3D 掌心跟踪误差、`0.122 m/s` 抱物骨盆垂直起伏**，4×12 门控矩阵呈现清晰的专家自然分化（`E6/E7/E10/E11` 专司 `99.7%` 行走，`E0..E5/E8..E9` 专司抓举/搬运/表达技能）；导出 [`checkpoints/g1_41dof_omni_nsm_v6_moe.onnx`](checkpoints/g1_41dof_omni_nsm_v6_moe.onnx)（**`3.53 MB`**，PyTorch↔ONNX 误差 **`6.20e-06`**，Mac Apple Silicon CPU 实测 **`0.07 ms/step`**，超 `13,000 Hz`！）；
+    - **三层开放自然语言场景交互端到端闭环（`sim/w20_unified_nl_scene_agent.py` / `sim/w20_benchmark_unified_agent.py`）**：串联 **Grasp-Aware LLM 任务图大脑 → Plan B `DexGraspAnything-Inspire` 扩散 ONNX → 单一 41-DoF `Omni-NSM v6` MoE ONNX** 并支持 macOS `mjpython --viewer --interactive`（已通过 736 几何体实时 3D 窗口实测）。Mac 原生 MuJoCo 4.1.0 零样本盲测：纯单 ONNX **Suite A `4/4 (100%)`** 全通过（Mode 0 行走 + `2× ±30 N` 侧推恢复 + Mode 3 `wave / celebrate / touch`）；真实 `AI55_002`（563 刚体盒）**Suite B** 达成 `NL: Sculpt Touch+Cheer` **`FULL PASS`**、`Prop170` 精准停靠（`0.454 m` vs `0.451 m` 目标，误差 3 mm）纯物理起吊 **`+12.58 cm`（`n_ho=4, F=16.0 N`）**、严格盲测未见酒瓶 `UNSEEN Bottle395` 纯物理起吊 **`+9.05 cm`（`n_ho=6, F=26.7 N`）** 并离台搬运（`bob_vz = 0.046 m/s`, `max_jump = 1.88 cm`），同时诚实定位长距离紧窄吧台后退转向的 `vel_track_err=0.306 m/s` 瓶颈为下阶段长程微调方向。
 
 ---
 
 ## 🎬 效果展示
+
+### Week 20：全身统一 41-DoF 移动操作门控 MoE 小脑 `Omni-NSM v6`（单一 `3.53 MB` ONNX、`0.07 ms/step` CPU、`99.91%` V100 存活 + 三层自然语言场景交互闭环！Milestone 25）
+
+> 🚀 **Mac 本地一条命令启动“LLM 任务图大脑 + Plan B 扩散抓姿 ONNX + 单一 41-DoF MoE ONNX”实时 3D 对话交互窗口**：
+> ```bash
+> conda activate embodied-mac
+> # 单条复合自然语言指令
+> mjpython sim/w20_unified_nl_scene_agent.py --viewer \
+>   --prompt "把吧台上的摆件拿到咖啡桌上放稳，然后挥挥手"
+> # 或进入实时自然语言对话模式（支持任意中/英文指令持续交互）
+> mjpython sim/w20_unified_nl_scene_agent.py --viewer --interactive
+> ```
+
+![Week 20 Unified 41-DoF Omni-NSM v6 Scene Benchmark](assets/w20_unified_41dof_scene_benchmark.png)
+
+| V100 `mujoco_warp 4.1.0` 1,024 并发 41-DoF 全身 PPO 收敛曲线（`99.91%` 存活） | 4×12 权重混合 MoE 专家分化热力图（`E6/E7/E10/E11` 行走 vs `E0..E5/E8..E9` 抓举搬运） |
+|---|---|
+| ![Week 20 Training Curves](assets/w20_omni_nsm_v6_training_curves.png) | ![Week 20 MoE Specialization](assets/w20_omni_nsm_v6_moe_specialization.png) |
+
+---
 
 ### Week 19 Plan B：原生 Inspire 五指 `DexGraspAnything-Inspire` 物理引导扩散模型（ONNX 提速 `8.9×–17.7×`，零样本未见 3D 物体纯物理起吊 `+14.98 cm`！Milestone 24）
 
