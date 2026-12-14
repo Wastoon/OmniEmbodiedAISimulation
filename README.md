@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**二十二大核心里程碑（Week 1 ~ Week 17 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → 真实 Blender/OpenUSD 资产零硬编码全自动编译 → Week 17 全面升级至 `Unitree G1 29-DoF + Inspire 五指灵巧手` + 真实 Adobe `HUMOTO` 4D 重定向 + V100 `mujoco_warp` 纯物理灵巧抓握 RL 收敛 + 零残影原位运动 + V100 SAPIEN 3 Vulkan PBR 多视角 `160°` 鱼眼渲染 + 100% 零特权 `GroundingDINO+SigLIP` 3D 定位 + 几何约束 LLM 润色防幻觉标注 + 规模化 LeRobot v2 / Parquet 多模态数据集与 Rerun `.rrd` 一键可视化”）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**二十三大核心里程碑（Week 1 ~ Week 18 Plan A 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 + Adobe `HUMOTO` → Week 18 彻底根除隔空吸附瞬移！落地借鉴 `DexGraspAnything`（`SPF + ERF + SRF + 桌面避碰 + 力闭合`）的可微 Inspire 五指 6-DoF 抓姿求解器 + 双半径桌前 Docking + 全身阻尼最小二乘 Jacobian IK + 100% 零 `obj.qpos` 瞬移纯物理触碰起吊-跨室搬运-贴桌轻放闭环 + 双向 Grasp-Aware LLM 可抓性反馈与失败重规划”）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -48,10 +48,32 @@
     - **零残影原位运动 + 复杂长指令完整规划修复 + 真实 LLM 任务图大脑（`sim/llm_task_graph_planner.py` / `sim/w17_g1_29dof_inspire_scene_agent.py`）**：自动识别全新未见 `AI55_002.blend`（`unit_scale=0.01` cm→m，`667 万` 三角面采样 → `563` 全场景刚体碰撞盒、`143.88 m²` 可行走 ESDF、`18` 原生交互物体，在 MuJoCo / SAPIEN 3 / Blender 三端全面实现**移动原物、原地零残影**）；彻底修复复合长指令丢子句 Bug（用户原报错指令 5/5 动作完整解析）并接入 `Qwen/Qwen2.5-1.5B-Instruct` 任务图规划器 + 确定性防幻觉回退；在 `AI55_002` 中 3 组不同指令（跨桌搬花瓶+摸中岛吧台+挥手、吧台搬酒瓶、跨室大盆栽巡检+摸高脚凳+挥手）达成 **`3/3 (100%)` 直立存活、`3/3 (100%)` 任务成功、`3/3 (100%)` 全场景 `0.00 mm` 穿模 / `0` 次碰撞**（落点误差 `0.49 cm`）；
     - **V100 SAPIEN 3 Vulkan PBR 多视角 `160°` 鱼眼 + 100% 零特权 `GroundingDINO+SigLIP` 3D 定位（`sim/export_scene_pbr_glb.py` / `sim/v100_sapien_pbr_multimodal.py` / `sim/w17_zero_privilege_grounding_and_llm_captions.py`）**：将 `AI55_002.blend` 468 张原始 PBR 材质导出零残影公制 `.glb` 部署至 V100 SAPIEN 3 Vulkan PBR，仅 **`101.2 s`** 渲染完成 `60` 关键帧 × 3 视角（`third_person` + `head_fisheye 160°` + `chest_fisheye 160°` 全 10 指抓花束特写）及 RGB / Depth / Normal / Optical Flow / Instance Seg 全通道；纯基于 PBR 鱼眼像素跑 **`GroundingDINO-tiny + SigLIP + 深度反投影`**（零仿真特权信息！）共检出 **`341` 个开放词表 2D/3D 目标**，**PBR 语义置信度从灰模 MuJoCo 的 `0.007` 飙升 ~100× 至均值 `0.687` / 峰值 `1.000`**！同时保留离线零残影 Blender 4.5 高画质烘焙（`assets/w17_ai55_002_blender_hero.png`）；
     - **规模化 LeRobot v2 / Parquet 多模态数据集 + 几何约束 LLM 防幻觉标注 + Rerun `.rrd` 一键交互展示（`sim/w17_export_lerobot_dataset.py` / [`docs/EMBODIED_MULTIMODAL_DATASET_SCHEMA.md`](docs/EMBODIED_MULTIMODAL_DATASET_SCHEMA.md)）**：完整交付符合 **LeRobot v2 / Apache Parquet** 标准的 `25 Hz` 41-DoF + 64 连杆 SE(3) 轨迹、多视角 H.264 视频、全通道传感器帧、`bboxes_2d` / `bboxes_3d` / 3D Scene Graph 与 **Geometry-Guided → `Qwen2.5-1.5B` 润色 → 确定性几何一致性校验器（`60/60` 100% 零空间幻觉！）**双语逐帧 Caption（样本见 [`docs/lerobot_sample_ai55_002/`](docs/lerobot_sample_ai55_002/)），一键在 **Rerun** 中交互式回放！
+23. **Milestone 23 — 彻底根除“隔空吸物”！`DexGraspAnything` 物理引导 Inspire 五指抓姿求解 + 双半径桌前 Docking + 100% 零瞬移纯物理触碰抓起-跨室搬运-轻放 + Grasp-Aware LLM 双向接口（Week 18 Plan A）**：
+    - **借鉴 [DexGraspAnything](https://dexgraspanything.github.io/)（CVPR 2025 Highlight）的可微 Inspire 五指 6-DoF 抓姿求解器（`sim/dexgrasp_inspire_solver.py`）**：构建与 `MuJoCo 4.1.0` **双掌及 10 指尖 `0.000 mm` 比特级一致** 的 PyTorch 可微前向运动学 `DifferentiableInspireHandFK`，直接在真实物体 `.stl` 表面点云与法向上并行优化 **SPF（表面吸引力）+ ERF（外部穿模排斥，`0.0 mm`）+ SRF（手指自碰排斥，`≥17.9 mm`）+ 桌面避碰（`+6.9 cm`）+ 对偶力闭合（`FC=0.915`）**，支持单手捏取（`single_hand_pinch`）与双手对偶包络（`bimanual_power_wrap`）；
+    - **100% 零 `obj.qpos` 瞬移纯物理全链路（`sim/w18_true_contact_dex_agent.py`）**：将跨室行走净空与桌前精细对接解耦（先高位举手越过 `1.06 m` 吧台面再 Docking 至 `pelvis_to_obj = 0.487 m`），结合全身阻尼最小二乘 Jacobian IK（`mujoco.mj_jacSite`）执行 `Pre-Grasp 张指（9.1 cm）→ 法向贴近接触（0→6 真实触点，28 N）→ 闭环柔顺合指（2.9 cm）→ 纯物理垂直起吊（+11.98 cm，零瞬移，table_con=0）→ 4.5 米纯物理跨室搬运（全程持续 3–8 真实触点、18–25 N 稳定夹紧力、max_jump=2.11 cm）→ 咖啡桌外 `23 cm` 干净停驻（零腿穿桌）→ 纯物理下放张指释放（落点误差 3.6 cm，Z 精度 1.4 cm，4 桌台触点）**！另验证第 2 件原生小物 `ai55_002_prop_sculpture_28`（`10×11×10 cm`）桌前 `0.394 m` 纯物理起吊 **`+12.44 cm`**（`peak_con=10`）；
+    - **双向 Grasp-Aware LLM 任务图规划与失败重规划（`sim/llm_task_graph_planner.py`）**：底层 `audit_scene_grasp_affordances()` 自动向 LLM 目录注入每个物体的物理臂展可达性（如自动识别桌心被扶手椅围挡的 `ai55_002_prop_123` `1.07 m > 0.52 m` 不可真接触抓握，而吧台边缘 `prop_170 / sculpture_28` 可真接触抓握）与推荐抓握原语；执行中若触发 `GRASP_UNREACHABLE_FOR_TRUE_CONTACT` 或 `PURE_PHYSICS_LIFT_SLIPPED`，通过 `replan_on_grasp_failure()` 自动改派边沿可达物体或由单手捏取升级为双手包络！
 
 ---
 
 ## 🎬 效果展示
+
+### Week 18 Plan A：零瞬移真接触！`DexGraspAnything` + Inspire 五指纯物理触碰起吊-4.5 米跨室搬运-零穿桌轻放（Milestone 23）
+
+> 🚀 **一行命令在 Rerun 中逐帧检查“无隔空吸附 → 指腹贴面真实接触 → 纯物理起吊 `+11.98 cm` → 10 指跨室纯物理搬运 → 咖啡桌外 23 cm 零穿桌轻放”**：
+> ```bash
+> conda activate embodied-mac
+> rerun assets/w18_true_contact_prop170.rrd
+> ```
+
+![Week 18 6-Stage True-Contact PBR Verification Strip (Third-Person + Chest 160-deg Inspire Close-Up)](assets/w18_true_contact_closeup_strip.png)
+
+> 🎬 **4 面板多模态 PBR 高清视频（零瞬移真接触 `ai55_002_prop_170 → ai55_002_furniture_109`）**：[`assets/w18_true_contact_prop170_showcase.mp4`](assets/w18_true_contact_prop170_showcase.mp4)
+
+| 全程 50 s 纯物理接触力 / 物体高度 / 指尖开度零瞬移审计曲线 | 跨室搬运瞬间（10 指紧贴物体双侧壁零间隙、零穿模） |
+|---|---|
+| ![Week 18 Contact Audit Plot](assets/w18_true_contact_prop170_contact_audit.png) | ![Week 18 Hero Panel](assets/w18_true_contact_prop170_hero.png) |
+
+---
 
 ### Week 17 G1 29-DoF + Inspire 五指灵巧手 × `AI55_002.blend` 零残影多模态 PBR / 零特权 VLM / LeRobot v2 / Rerun 闭环（Milestone 22）
 
