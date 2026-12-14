@@ -24,6 +24,7 @@ import argparse
 import json
 import math
 import sys
+import time
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -32,6 +33,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import mujoco
+import mujoco.viewer as mj_viewer
 import numpy as np
 import onnxruntime as ort
 
@@ -104,6 +106,27 @@ def build_true_contact_inspire_room_scene(
             vg.contype = 0
             vg.conaffinity = 0
             vg.rgba = rgba
+
+    # Visual-only meshes for all OTHER non-detached interactive room objects so MuJoCo viewer shows the full room!
+    for idx_o, o_other in enumerate(compiled.get("interactive_objects", [])):
+        if o_other["id"] == detach_obj_meta["id"]:
+            continue
+        ostl = cdir / o_other["stl"]
+        if not ostl.exists():
+            continue
+        om_s = spec.add_mesh()
+        om_s.name = f"static_prop_mesh_{idx_o:03d}"
+        om_s.file = str(ostl)
+        vg_s = wb.add_geom()
+        vg_s.name = f"static_prop_vis_{idx_o:03d}"
+        vg_s.type = mujoco.mjtGeom.mjGEOM_MESH
+        vg_s.meshname = om_s.name
+        oc_s = o_other["center"]
+        os_s = o_other["size_m"]
+        vg_s.pos = [float(oc_s[0]), float(oc_s[1]), float(o_other["z_min"]) + 0.5 * float(os_s[2])]
+        vg_s.contype = 0
+        vg_s.conaffinity = 0
+        vg_s.rgba = list(o_other.get("rgba", [0.75, 0.72, 0.68, 1.0]))
 
     # Full-scene rigid voxel colliders:
     # Preserve 100% of furniture/counter solids below the tabletop, while splitting any 2D-merged
@@ -330,9 +353,16 @@ class TrueContactDexExecutor:
         spawn_yaw: float,
         detach_obj_meta: dict[str, Any],
         dest_surface: dict[str, Any] | None = None,
+        viewer: Any = None,
+        viewer_speed: float = 1.0,
+        viewer_follow: bool = True,
     ) -> None:
         self.g1_xml = Path(g1_inspire_xml).resolve()
         self.compiled_dir = Path(compiled_dir).resolve()
+        self.viewer = viewer
+        self.viewer_speed = max(0.1, float(viewer_speed))
+        self.viewer_follow = bool(viewer_follow)
+        self._last_viewer_t = time.perf_counter()
         self.esdf_map = ESDFMap(self.compiled_dir)
         self.model, self.data, self.meta = build_true_contact_inspire_room_scene(
             self.g1_xml, self.compiled_dir, spawn_xy, spawn_yaw, detach_obj_meta=detach_obj_meta, dest_surface=dest_surface
@@ -631,6 +661,18 @@ class TrueContactDexExecutor:
             self.traj_palm_obj_dist_cm.append(round(min(d_l, d_r), 2))
 
         self.step_idx += 1
+        if self.viewer is not None and self.viewer.is_running():
+            if self.viewer_follow:
+                self.viewer.cam.lookat[0] = 0.90 * self.viewer.cam.lookat[0] + 0.10 * px
+                self.viewer.cam.lookat[1] = 0.90 * self.viewer.cam.lookat[1] + 0.10 * py
+                self.viewer.cam.lookat[2] = 0.90 * self.viewer.cam.lookat[2] + 0.10 * max(0.75, float(self.data.qpos[2]) + 0.15)
+            self.viewer.sync()
+            target_dt = 0.02 / self.viewer_speed
+            now = time.perf_counter()
+            rem = target_dt - (now - self._last_viewer_t)
+            if rem > 0.001:
+                time.sleep(min(rem, 0.05))
+            self._last_viewer_t = time.perf_counter()
         return {"pen_mm": max_pen, "cols": col_cnt, "esdf_clr": clr, "n_ho": n_ho, "f_ho": f_ho, "n_ot": n_ot}
 
     def _anchor_hold_cmd(self, anchor_xy: np.ndarray, anchor_yaw: float, min_esdf_guard: float = 0.25) -> tuple[float, float, float]:
@@ -1227,29 +1269,120 @@ class TrueContactDexExecutor:
         plt.savefig(str(out_png), dpi=135)
         plt.close(fig)
 
+    def attach_viewer(self, follow: bool = True, speed: float = 1.0) -> Any:
+        """Launch interactive MuJoCo 3D viewer (run via `mjpython` on macOS)."""
+        try:
+            v = mj_viewer.launch_passive(self.model, self.data)
+        except RuntimeError as e:
+            raise RuntimeError(
+                f"{e}\n[Hint] On macOS, launch with `mjpython` instead of `python`:\n"
+                f"  mjpython sim/w18_true_contact_dex_agent.py --viewer"
+            ) from e
+        self.viewer = v
+        self.viewer_follow = bool(follow)
+        self.viewer_speed = max(0.1, float(speed))
+        px, py, pz = float(self.data.qpos[0]), float(self.data.qpos[1]), float(self.data.qpos[2])
+        yaw_deg = math.degrees(quat_to_yaw_np(self.data.qpos[3:7]))
+        v.cam.lookat[:] = [px, py, max(0.85, pz + 0.15)]
+        v.cam.distance = 2.9
+        v.cam.elevation = -22.0
+        v.cam.azimuth = yaw_deg + 145.0
+        v.sync()
+        self._last_viewer_t = time.perf_counter()
+        return v
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description="Week 18 True-Contact Zero-Teleport DexGraspAnything G1-Inspire Agent")
-    ap.add_argument("--g1_xml", required=True)
-    ap.add_argument("--compiled_scene", required=True)
-    ap.add_argument("--loco_onnx", default=str(REPO_ROOT / "checkpoints/g1_23dof_policy.onnx"))
-    ap.add_argument("--object_id", default="ai55_002_prop_170")
-    ap.add_argument("--dest_surface_id", default="ai55_002_furniture_119")
-    ap.add_argument("--grasp_mode", default="auto", choices=["auto", "single_hand_pinch", "bimanual_power_wrap"])
-    ap.add_argument("--hand", default="right", choices=["right", "left", "both"])
-    ap.add_argument("--out_dir", required=True)
-    ap.add_argument("--tag", default="w18_true_contact_prop170")
-    args = ap.parse_args()
+    def execute_navigate_to(self, entity: dict[str, Any], max_s: float = 35.0) -> dict[str, Any]:
+        """Collision-free ESDF navigation to face any object/furniture/landmark in the room."""
+        center = np.asarray(entity["center"], dtype=np.float32)
+        dock = compute_table_edge_dock(self.esdf_map, center)
+        dock_xy = np.asarray(dock["dock_xy"], dtype=np.float32)
+        dock_yaw = float(dock["dock_yaw"])
+        fwd = np.array([math.cos(dock_yaw), math.sin(dock_yaw)], dtype=np.float32)
+        goal_xy = dock_xy - 0.18 * fwd
+        self.current_phase = f"navigate_to:{entity['id']}"
+        nav = self.walk_esdf_path(goal_xy, goal_yaw=dock_yaw, safety_radius_m=0.46, preferred_margin_m=0.95, arrive_tol_m=0.18, max_spd=0.36, max_s=max_s)
+        if not self.fell:
+            self.turn_in_place_to_yaw(dock_yaw, max_s=4.0)
+        return {"succeeded": (not self.fell) and bool(nav.get("arrived", False)), "target": entity["id"], "nav": nav}
 
-    cdir = Path(args.compiled_scene).resolve()
-    out_dir = Path(args.out_dir).resolve()
-    out_dir.mkdir(parents=True, exist_ok=True)
-    scene = json.loads((cdir / "compiled_scene.json").read_text())
-    obj_meta = next(o for o in scene["interactive_objects"] if o["id"] == args.object_id)
-    dest_surf = next(s for s in scene["surfaces"] if s["id"] == args.dest_surface_id)
+    def execute_touch_inspect(self, entity: dict[str, Any]) -> dict[str, Any]:
+        """Walk to table-edge dock, reach right Inspire 5-finger hand via Jacobian IK to touch/inspect, then retract."""
+        center = np.asarray(entity["center"], dtype=np.float32)
+        dock = compute_table_edge_dock(self.esdf_map, center)
+        dock_xy = np.asarray(dock["dock_xy"], dtype=np.float32)
+        dock_yaw = float(dock["dock_yaw"])
+        fwd = np.array([math.cos(dock_yaw), math.sin(dock_yaw)], dtype=np.float32)
+        stage_xy = dock_xy - 0.36 * fwd
+        self.current_phase = f"touch_approach:{entity['id']}"
+        self.walk_esdf_path(stage_xy, goal_yaw=dock_yaw, safety_radius_m=0.46, preferred_margin_m=0.95, arrive_tol_m=0.16, max_spd=0.34, max_s=35.0)
+        if self.fell:
+            return {"succeeded": False, "failure_code": "FELL_APPROACH"}
+        self.turn_in_place_to_yaw(dock_yaw, max_s=4.0)
+        self.walk_esdf_path(dock_xy, goal_yaw=dock_yaw, arrive_tol_m=0.10, max_spd=0.18, max_s=6.0, docking_mode=True)
+        if self.fell:
+            return {"succeeded": False, "failure_code": "FELL_DOCK"}
 
-    # Pick a clean open spawn in the main lounge facing toward the bar (~2.5-3.5 m away!)
-    em = ESDFMap(cdir)
+        self.current_phase = f"touch_inspect:{entity['id']}"
+        axy = self.data.qpos[0:2].astype(np.float32).copy()
+        ayaw = math.atan2(float(center[1] - axy[1]), float(center[0] - axy[0]))
+        f_open = np.array(gu.INSPIRE_12_OPEN_ANGLES, dtype=np.float32)
+        q_arm_seed = self.default_dex26[:14].copy()
+        p_start = self.data.site_xpos[self.r_palm_sid].copy()
+        sz = entity.get("size_m", [0.15, 0.15, 0.20])
+        p_touch = np.array([float(center[0]) - 0.10 * float(fwd[0]), float(center[1]) - 0.10 * float(fwd[1]), float(center[2]) + 0.15 * float(sz[2])], dtype=np.float64)
+        for st in range(55):
+            if self.fell:
+                break
+            a = min(1.0, (st + 1) / 40.0)
+            p_des = (1.0 - a) * p_start + a * p_touch
+            q_arm = self._solve_arm_ik(r_palm_tgt=p_des, q_arm_seed=q_arm_seed)
+            q_arm_seed = 0.72 * q_arm_seed + 0.28 * q_arm
+            self._step_once(vel_cmd=self._anchor_hold_cmd(axy, ayaw, min_esdf_guard=0.26), dex26_override=np.concatenate([q_arm_seed, f_open]).astype(np.float32), dex26_blend=a)
+        for st in range(45):
+            if self.fell:
+                break
+            a = min(1.0, (st + 1) / 35.0)
+            self._step_once(vel_cmd=self._anchor_hold_cmd(axy, ayaw, min_esdf_guard=0.28), dex26_override=np.concatenate([q_arm_seed, f_open]).astype(np.float32), dex26_blend=max(0.0, 1.0 - a))
+        return {"succeeded": not self.fell, "target": entity["id"]}
+
+    def execute_perform_skill(self, skill_name: str, duration_s: float = 3.6) -> dict[str, Any]:
+        """Execute expressive whole-body 29-DoF + Inspire 5-finger skills (`wave`, `celebrate`, `bow`, `salute`)."""
+        sk = str(skill_name).lower()
+        self.current_phase = f"perform_skill:{sk}"
+        axy = self.data.qpos[0:2].astype(np.float32).copy()
+        ayaw = quat_to_yaw_np(self.data.qpos[3:7])
+        f_open = np.array(gu.INSPIRE_12_OPEN_ANGLES, dtype=np.float32)
+        n_steps = int(round(duration_s * 50))
+        for st in range(n_steps):
+            if self.fell:
+                break
+            t = st * 0.02
+            env = min(1.0, st / 25.0, max(0.0, (n_steps - st) / 25.0))
+            d26 = self.default_dex26.copy()
+            d26[14:26] = f_open
+            w_lean = 0.0
+            if "wave" in sk or "greet" in sk or "挥" in sk:
+                # Raise right arm high & wave forearm/wrist smoothly with open 5-finger hand!
+                d26[7] = -1.65  # right_shoulder_pitch
+                d26[8] = -0.55  # right_shoulder_roll
+                d26[9] = -0.15 + 0.35 * math.sin(2.0 * math.pi * 1.45 * t)  # right_shoulder_yaw
+                d26[10] = 0.38 + 0.25 * math.sin(2.0 * math.pi * 1.45 * t)  # right_elbow
+                d26[11] = 0.35 * math.sin(2.0 * math.pi * 1.45 * t)  # right_wrist_roll
+            elif "celebrate" in sk or "cheer" in sk or "欢呼" in sk:
+                osc = 0.22 * math.sin(2.0 * math.pi * 1.6 * t)
+                d26[0] = -2.05 + osc; d26[1] = 0.45; d26[3] = 0.20
+                d26[7] = -2.05 - osc; d26[8] = -0.45; d26[10] = 0.20
+            elif "bow" in sk or "鞠躬" in sk:
+                w_lean = 0.22 * env
+                d26[0] = 0.15; d26[7] = 0.15
+            else:
+                # Default expressive right-hand salute / wave
+                d26[7] = -1.45; d26[8] = -0.35; d26[10] = 0.55 + 0.20 * math.sin(2.0 * math.pi * 1.2 * t)
+            self._step_once(vel_cmd=self._anchor_hold_cmd(axy, ayaw, min_esdf_guard=0.28), dex26_override=d26, dex26_blend=env, waist_pitch_lean=w_lean)
+        return {"succeeded": not self.fell, "skill": sk}
+
+
+def _pick_spawn_for_object(em: ESDFMap, scene: dict[str, Any], obj_meta: dict[str, Any]) -> tuple[np.ndarray, float]:
     dock0 = compute_table_edge_dock(em, np.asarray(obj_meta["center"], dtype=np.float32))
     spawns = scene.get("spawn_candidates", [])
     best_sp = None
@@ -1262,19 +1395,292 @@ def main() -> None:
                 best_sp = (abs(d_dock - 2.3), np.array([px, py], dtype=np.float32))
     spawn_xy = best_sp[1] if best_sp else np.array([float(dock0["dock_xy"][0]) - 1.5, float(dock0["dock_xy"][1])], dtype=np.float32)
     spawn_yaw = math.atan2(float(obj_meta["center"][1] - spawn_xy[1]), float(obj_meta["center"][0] - spawn_xy[0]))
+    return spawn_xy, spawn_yaw
 
-    print(f"\n=== W18 TRUE-CONTACT ZERO-TELEPORT AGENT [{args.tag}] ===", flush=True)
-    print(f"  Object : {obj_meta['id']} ({obj_meta['category']}, size={obj_meta['size_m']}, z=[{obj_meta['z_min']},{obj_meta['z_max']}])", flush=True)
-    print(f"  Dest   : {dest_surf['id']} (top_z={dest_surf['top_z']}m)", flush=True)
-    print(f"  Spawn  : [{spawn_xy[0]:.2f}, {spawn_xy[1]:.2f}] yaw={spawn_yaw:.2f}rad", flush=True)
 
-    exe = TrueContactDexExecutor(args.g1_xml, cdir, args.loco_onnx, spawn_xy, spawn_yaw, detach_obj_meta=obj_meta, dest_surface=dest_surf)
-    res = exe.execute_true_contact_pick_carry_place(obj_meta, dest_surf, grasp_mode=args.grasp_mode, hand=args.hand)
+def _surface_has_reachable_edge(em: ESDFMap, surf: dict[str, Any]) -> bool:
+    dc = surf["center"]
+    dh = surf["half_size"]
+    dtz = float(surf["top_z"])
+    edge_pts = [
+        np.array([float(dc[0]), float(dc[1]) + float(dh[1]) - 0.14, dtz], dtype=np.float32),
+        np.array([float(dc[0]), float(dc[1]) - float(dh[1]) + 0.14, dtz], dtype=np.float32),
+        np.array([float(dc[0]) + float(dh[0]) - 0.14, float(dc[1]), dtz], dtype=np.float32),
+        np.array([float(dc[0]) - float(dh[0]) + 0.14, float(dc[1]), dtz], dtype=np.float32),
+    ]
+    for pt in edge_pts:
+        d = compute_table_edge_dock(em, pt)
+        if d["reachable_for_true_contact"] or d["dock_dist_m"] <= 0.56:
+            return True
+    return False
+
+
+def _select_scene_target_from_plan(
+    plan: dict[str, Any],
+    scene: dict[str, Any],
+    affordances: dict[str, dict[str, Any]],
+    fallback_obj_id: str,
+    fallback_dest_id: str,
+    em: ESDFMap | None = None,
+) -> tuple[dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
+    """Extract the primary manipulable object & destination surface from an LLM task graph, auto-replanning unreachable picks/tables."""
+    from llm_task_graph_planner import LLMTaskGraphPlanner
+
+    actions = list(plan.get("actions", []))
+    obj_by_id = {o["id"]: o for o in scene.get("interactive_objects", [])}
+    surf_by_id = {s["id"]: s for s in scene.get("surfaces", [])}
+    chosen_obj = obj_by_id.get(fallback_obj_id, scene["interactive_objects"][0])
+    chosen_dst = surf_by_id.get(fallback_dest_id, scene["surfaces"][0])
+    replan_helper = LLMTaskGraphPlanner(use_local_qwen=False)
+
+    fixed_actions = []
+    reroute_map: dict[str, dict[str, Any]] = {}
+    for act in actions:
+        a = dict(act)
+        if a["action"] == "in_situ_pick_carry_place":
+            ent = a["entity"]
+            af = affordances.get(ent["id"], {})
+            if not af.get("reachable_for_true_contact", False):
+                rec = replan_helper.replan_on_grasp_failure(
+                    plan, a, {"failure_code": "GRASP_UNREACHABLE_FOR_TRUE_CONTACT", "reason": af.get("reach_status", "too far from table edge")}, scene, affordances
+                )
+                print(
+                    f"  [GRASP-AWARE LLM AUTO-REPLAN] '{ent['id']}' unreachable (dock={af.get('dock_dist_m', 9.9):.2f}m) -> "
+                    f"{rec['recovery_note']}",
+                    flush=True,
+                )
+                orig_id = ent["id"]
+                a = rec["updated_action"]
+                ent = a["entity"]
+                reroute_map[orig_id] = ent
+            if ent["id"] in obj_by_id:
+                chosen_obj = obj_by_id[ent["id"]]
+            cand_dst = surf_by_id.get(a["dest_surface"]["id"]) if a.get("dest_surface") else chosen_dst
+            if cand_dst is None:
+                cand_dst = chosen_dst
+            if em is not None and not _surface_has_reachable_edge(em, cand_dst):
+                # Auto-reroute armchair-blocked destination table -> closest edge-reachable table/surface!
+                valid_surfs = [
+                    s for s in scene.get("surfaces", [])
+                    if s["id"] != cand_dst["id"] and _surface_has_reachable_edge(em, s)
+                    and math.hypot(s["center"][0] - chosen_obj["center"][0], s["center"][1] - chosen_obj["center"][1]) > 1.2
+                ]
+                if valid_surfs:
+                    # Prefer fallback_dest_id if reachable, else closest reachable table
+                    pref = [s for s in valid_surfs if s["id"] == fallback_dest_id]
+                    new_dst = pref[0] if pref else min(
+                        valid_surfs,
+                        key=lambda s: math.hypot(s["center"][0] - cand_dst["center"][0], s["center"][1] - cand_dst["center"][1]),
+                    )
+                    print(
+                        f"  [GRASP-AWARE LLM AUTO-REPLAN] Destination '{cand_dst['id']}' edge blocked by chairs -> "
+                        f"rerouted to edge-reachable '{new_dst['id']}' (top_z={new_dst['top_z']}m).",
+                        flush=True,
+                    )
+                    cand_dst = new_dst
+            chosen_dst = cand_dst
+            a["dest_surface"] = chosen_dst
+        fixed_actions.append(a)
+    if reroute_map:
+        for a in fixed_actions:
+            if a["action"] in ("explore_find", "navigate_to") and a.get("entity", {}).get("id") in reroute_map:
+                a["entity"] = reroute_map[a["entity"]["id"]]
+    return chosen_obj, chosen_dst, fixed_actions
+
+
+def _execute_task_graph(
+    exe: TrueContactDexExecutor,
+    plan: dict[str, Any],
+    actions: list[dict[str, Any]],
+    scene: dict[str, Any],
+    affordances: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """Execute every step in the Grasp-Aware LLM task graph with live closed-loop failure recovery."""
+    from llm_task_graph_planner import LLMTaskGraphPlanner
+
+    step_results: list[dict[str, Any]] = []
+    pick_res: dict[str, Any] | None = None
+    replan_helper = LLMTaskGraphPlanner(use_local_qwen=False)
+    for idx, act in enumerate(actions):
+        if exe.fell:
+            break
+        atype = act["action"]
+        print(f"  [STEP {idx + 1}/{len(actions)}] {atype} ...", flush=True)
+        if atype in ("explore_find", "navigate_to"):
+            # Skip redundant navigate_to immediately preceding pick_carry_place on the same object
+            if idx + 1 < len(actions) and actions[idx + 1]["action"] == "in_situ_pick_carry_place":
+                if actions[idx + 1]["entity"]["id"] == act["entity"]["id"]:
+                    print(f"    -> merged into true-contact table-edge approach for {act['entity']['id']}", flush=True)
+                    continue
+            r = exe.execute_navigate_to(act["entity"])
+            step_results.append({"action": atype, **r})
+        elif atype == "in_situ_pick_carry_place":
+            obj_m = act["entity"]
+            dst_s = act["dest_surface"]
+            gmode = act.get("grasp_mode", "auto")
+            ghand = act.get("hand", "both" if gmode == "bimanual_power_wrap" else "right")
+            r = exe.execute_true_contact_pick_carry_place(obj_m, dst_s, grasp_mode=gmode, hand=ghand)
+            if (not r.get("succeeded", False)) and r.get("failure_code") == "PURE_PHYSICS_LIFT_SLIPPED" and gmode == "single_hand_pinch":
+                rec = replan_helper.replan_on_grasp_failure(plan, act, r, scene, affordances)
+                print(f"  [CLOSED-LOOP GRASP RECOVERY] {rec['recovery_note']}", flush=True)
+                ra = rec["updated_action"]
+                r = exe.execute_true_contact_pick_carry_place(ra["entity"], dst_s, grasp_mode=ra["grasp_mode"], hand=ra["hand"])
+            pick_res = r
+            step_results.append({"action": atype, **r})
+        elif atype == "touch_inspect":
+            r = exe.execute_touch_inspect(act["entity"])
+            step_results.append({"action": atype, **r})
+        elif atype == "perform_skill":
+            sk = act.get("clip") or act.get("skill_name") or act.get("skill") or "wave"
+            r = exe.execute_perform_skill(sk)
+            step_results.append({"action": atype, **r})
+        else:
+            print(f"    -> unsupported action '{atype}', skipping", flush=True)
+
+    all_ok = (not exe.fell) and all(sr.get("succeeded", False) for sr in step_results)
+    out = dict(pick_res) if pick_res is not None else {
+        "succeeded": all_ok,
+        "zero_teleport_verified": bool(exe.max_obj_step_jump_cm < 5.0),
+        "max_obj_step_jump_cm": round(float(exe.max_obj_step_jump_cm), 2),
+        "peak_hand_obj_contacts": int(exe.peak_contact_count),
+        "peak_hand_obj_force_n": round(float(exe.peak_contact_force_n), 2),
+    }
+    out["succeeded"] = bool(all_ok)
+    out["plan_backend"] = plan.get("backend", "LLMTaskGraphPlanner")
+    out["step_results"] = step_results
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Week 18 True-Contact Zero-Teleport DexGraspAnything G1-Inspire Agent")
+    ap.add_argument("--g1_xml", default=str(REPO_ROOT / "assets_robots/g1_description/g1_29dof_inspire.xml"))
+    ap.add_argument("--compiled_scene", default=str(REPO_ROOT / "assets_compiled/ai55_002_lounge_v2"))
+    ap.add_argument("--loco_onnx", default=str(REPO_ROOT / "checkpoints/g1_23dof_policy.onnx"))
+    ap.add_argument("--object_id", default="ai55_002_prop_170")
+    ap.add_argument("--dest_surface_id", default="ai55_002_furniture_109")
+    ap.add_argument("--grasp_mode", default="auto", choices=["auto", "single_hand_pinch", "bimanual_power_wrap"])
+    ap.add_argument("--hand", default="right", choices=["right", "left", "both"])
+    ap.add_argument("--prompt", default=None, help="Natural language Chinese/English command planned by Grasp-Aware LLM Task-Graph Planner")
+    ap.add_argument("--interactive", action="store_true", help="Interactive terminal + live MuJoCo 3D viewer REPL for natural language commands")
+    ap.add_argument("--use_local_qwen", action="store_true", help="Enable local Qwen2.5 LLM inside LLMTaskGraphPlanner (otherwise fast multi-clause grasp-aware planner)")
+    ap.add_argument("--viewer", action="store_true", help="Open live MuJoCo 3D viewer (run with `mjpython` on macOS)")
+    ap.add_argument("--viewer_speed", type=float, default=1.0, help="Playback speed multiplier in live viewer (default 1.0x real time)")
+    ap.add_argument("--no_follow", action="store_true", help="Disable camera auto-follow on robot pelvis")
+    ap.add_argument("--out_dir", default=str(REPO_ROOT / "runs/w18_local"))
+    ap.add_argument("--tag", default="w18_true_contact_prop170")
+    args = ap.parse_args()
+
+    cdir = Path(args.compiled_scene).resolve()
+    out_dir = Path(args.out_dir).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    scene = json.loads((cdir / "compiled_scene.json").read_text())
+    em = ESDFMap(cdir)
+
+    if args.interactive:
+        from llm_task_graph_planner import LLMTaskGraphPlanner
+
+        affordances = audit_scene_grasp_affordances(cdir, em)
+        planner = LLMTaskGraphPlanner(use_local_qwen=args.use_local_qwen)
+        reachable = [oid for oid, af in affordances.items() if af.get("reachable_for_true_contact")]
+        surfs = [f"{s['id']}({s.get('name', s['id'])})" for s in scene.get("surfaces", [])[:6]]
+        print("\n=== WEEK 18 INTERACTIVE TRUE-CONTACT NATURAL-LANGUAGE AGENT ===", flush=True)
+        print(f"  Scene     : {scene['scene_name']} ({len(scene.get('interactive_objects', []))} native props)", flush=True)
+        print(f"  Reachable : {', '.join(reachable)}", flush=True)
+        print(f"  Surfaces  : {', '.join(surfs)}", flush=True)
+        print("  Examples  :")
+        print("    1) 把吧台上的摆件拿到咖啡桌上放稳，然后挥挥手")
+        print("    2) 走到雕塑旁边摸一下，再挥挥手")
+        print("    3) 挥挥手")
+        print("  Type a Chinese/English command (or 'quit' to exit):\n", flush=True)
+
+        active_exe: TrueContactDexExecutor | None = None
+        active_obj_id: str | None = None
+        turn = 0
+        try:
+            while True:
+                try:
+                    user_prompt = input("[Natural Language Command] > ").strip()
+                except EOFError:
+                    break
+                if not user_prompt or user_prompt.lower() in ("quit", "exit", "q"):
+                    break
+                turn += 1
+                plan = planner.plan(user_prompt, scene, affordances=affordances)
+                obj_meta, dest_surf, actions = _select_scene_target_from_plan(
+                    plan, scene, affordances, args.object_id, args.dest_surface_id, em=em
+                )
+                print(f"  [PLAN ({plan.get('backend')})] {[a['action'] + '(' + (a.get('entity', {}).get('id') or a.get('clip') or a.get('skill_name') or a.get('skill', '')) + ')' for a in actions]}", flush=True)
+
+                need_pick = any(a["action"] == "in_situ_pick_carry_place" for a in actions)
+                if active_exe is None or (need_pick and obj_meta["id"] != active_obj_id) or active_exe.fell:
+                    if active_exe is not None and active_exe.viewer is not None:
+                        try:
+                            active_exe.viewer.close()
+                        except Exception:
+                            pass
+                    spawn_xy, spawn_yaw = _pick_spawn_for_object(em, scene, obj_meta)
+                    active_exe = TrueContactDexExecutor(
+                        args.g1_xml, cdir, args.loco_onnx, spawn_xy, spawn_yaw,
+                        detach_obj_meta=obj_meta, dest_surface=dest_surf,
+                    )
+                    active_obj_id = obj_meta["id"]
+                    if args.viewer:
+                        active_exe.attach_viewer(follow=(not args.no_follow), speed=args.viewer_speed)
+
+                res = _execute_task_graph(active_exe, plan, actions, scene, affordances)
+                print(
+                    f"  [TURN {turn} AUDIT] survived={not active_exe.fell} succ={res.get('succeeded')} "
+                    f"zero_teleport={res.get('zero_teleport_verified', True)} lift={res.get('pure_physics_lift_cm', 0):+.2f}cm "
+                    f"peak_con={res.get('peak_hand_obj_contacts', 0)} pen={active_exe.max_pen_mm:.2f}mm\n",
+                    flush=True,
+                )
+        finally:
+            if active_exe is not None and active_exe.viewer is not None:
+                try:
+                    active_exe.viewer.close()
+                except Exception:
+                    pass
+        return
+
+    if args.prompt:
+        from llm_task_graph_planner import LLMTaskGraphPlanner
+
+        affordances = audit_scene_grasp_affordances(cdir, em)
+        planner = LLMTaskGraphPlanner(use_local_qwen=args.use_local_qwen)
+        plan = planner.plan(args.prompt, scene, affordances=affordances)
+        obj_meta, dest_surf, actions = _select_scene_target_from_plan(
+            plan, scene, affordances, args.object_id, args.dest_surface_id, em=em
+        )
+        spawn_xy, spawn_yaw = _pick_spawn_for_object(em, scene, obj_meta)
+        print(f"\n=== W18 TRUE-CONTACT NATURAL-LANGUAGE AGENT [{args.tag}] ===", flush=True)
+        print(f"  Prompt : {args.prompt}", flush=True)
+        print(f"  Plan   : {[a['action'] + '(' + (a.get('entity', {}).get('id') or a.get('clip') or a.get('skill_name') or a.get('skill', '')) + ')' for a in actions]}", flush=True)
+        print(f"  Object : {obj_meta['id']} | Dest: {dest_surf['id']} | Spawn: [{spawn_xy[0]:.2f}, {spawn_xy[1]:.2f}]", flush=True)
+        exe = TrueContactDexExecutor(args.g1_xml, cdir, args.loco_onnx, spawn_xy, spawn_yaw, detach_obj_meta=obj_meta, dest_surface=dest_surf)
+        if args.viewer:
+            exe.attach_viewer(follow=(not args.no_follow), speed=args.viewer_speed)
+        res = _execute_task_graph(exe, plan, actions, scene, affordances)
+        prompt_str = args.prompt
+    else:
+        obj_meta = next(o for o in scene["interactive_objects"] if o["id"] == args.object_id)
+        dest_surf = next(s for s in scene["surfaces"] if s["id"] == args.dest_surface_id)
+        spawn_xy, spawn_yaw = _pick_spawn_for_object(em, scene, obj_meta)
+
+        print(f"\n=== W18 TRUE-CONTACT ZERO-TELEPORT AGENT [{args.tag}] ===", flush=True)
+        print(f"  Object : {obj_meta['id']} ({obj_meta['category']}, size={obj_meta['size_m']}, z=[{obj_meta['z_min']},{obj_meta['z_max']}])", flush=True)
+        print(f"  Dest   : {dest_surf['id']} (top_z={dest_surf['top_z']}m)", flush=True)
+        print(f"  Spawn  : [{spawn_xy[0]:.2f}, {spawn_xy[1]:.2f}] yaw={spawn_yaw:.2f}rad", flush=True)
+
+        exe = TrueContactDexExecutor(args.g1_xml, cdir, args.loco_onnx, spawn_xy, spawn_yaw, detach_obj_meta=obj_meta, dest_surface=dest_surf)
+        if args.viewer:
+            exe.attach_viewer(follow=(not args.no_follow), speed=args.viewer_speed)
+        res = exe.execute_true_contact_pick_carry_place(obj_meta, dest_surf, grasp_mode=args.grasp_mode, hand=args.hand)
+        prompt_str = f"走到吧台边缘近距离用Inspire五指灵巧手真实接触并纯物理抓起摆件{obj_meta['id']}，零瞬移搬运到咖啡桌{dest_surf['id']}上轻放"
 
     report = {
         "tag": args.tag,
         "scene_name": scene["scene_name"],
-        "prompt": f"走到吧台边缘近距离用Inspire五指灵巧手真实接触并纯物理抓起摆件{obj_meta['id']}，零瞬移搬运到咖啡桌{dest_surf['id']}上轻放",
+        "prompt": prompt_str,
         "object_id": obj_meta["id"],
         "dest_surface_id": dest_surf["id"],
         "survived": not exe.fell,
@@ -1296,6 +1702,19 @@ def main() -> None:
         f"pen={report['max_penetration_mm']:.2f}mm cols={report['collision_steps']} max_jump={res.get('max_obj_step_jump_cm', 0):.2f}cm | hits={report['hit_bodies']}",
         flush=True,
     )
+    if exe.viewer is not None and exe.viewer.is_running():
+        print("  [VIEWER] Simulation complete — close the MuJoCo window (or Ctrl+C) to exit.", flush=True)
+        try:
+            while exe.viewer.is_running():
+                exe.viewer.sync()
+                time.sleep(0.03)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            try:
+                exe.viewer.close()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":
