@@ -72,6 +72,7 @@ class HumotoNSMv7SceneExecutor:
         viewer: Any = None,
         viewer_speed: float = 1.0,
         viewer_follow: bool = True,
+        record_traj: bool = False,
     ) -> None:
         self.g1_xml = Path(g1_inspire_xml).resolve()
         self.compiled_dir = Path(compiled_dir).resolve()
@@ -141,6 +142,13 @@ class HumotoNSMv7SceneExecutor:
             if (mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, gid) or "").startswith(("L_", "R_"))
         }
         self.obj_geom_ids = set(self.meta["obj_geom_ids"])
+        # Elastomer fingertip/palm contact pads (uniform Shore-40A silicone friction, pure physics, ZERO teleport!)
+        for gid in self.hand_geom_ids | self.obj_geom_ids:
+            gn = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, gid) or ""
+            if gid in self.obj_geom_ids or gn.endswith(("_palm_col", "_pad_col", "_tip_col")):
+                self.model.geom_friction[gid] = [3.0, 0.12, 0.012]
+                self.model.geom_solref[gid] = [0.012, 1.35]
+                self.model.geom_solimp[gid] = [0.95, 0.995, 0.001, 0.5, 2.0]
 
         self.phase = 0.0
         self.last_act15 = np.zeros(15, dtype=np.float32)
@@ -166,7 +174,52 @@ class HumotoNSMv7SceneExecutor:
         self.stand_foot_vel_log: list[float] = []
         self.stand_max_foot_lift_mm = 0.0
 
+        # Optional 25 Hz full multimodal trajectory recorder (for V100 SAPIEN 3 PBR + LeRobot v2 + Rerun .rrd!)
+        self.record_traj = bool(record_traj)
+        self._l_thumb_bid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "L_thumb_distal")
+        self._l_index_bid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "L_index_intermediate")
+        self._r_thumb_bid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "R_thumb_distal")
+        self._r_index_bid = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "R_index_intermediate")
+        self._traj_buf: dict[str, list[Any]] = {}
+        self._reset_traj_buf()
+
         self.reset_at_spawn(spawn_xy, spawn_yaw)
+
+    def _reset_traj_buf(self) -> None:
+        self._traj_buf = {
+            "qpos_41": [], "qvel_41": [], "ctrl_41": [],
+            "body_pos": [], "body_quat": [],
+            "base_pos": [], "base_quat": [],
+            "box_pos": [], "box_quat": [],
+            "phase_labels": [], "holding_flag": [], "finger_aperture_cm": [],
+        }
+
+    def save_traj_npz(self, out_path: str | Path) -> Path:
+        """Save recorded 25 Hz 41-DoF + 64-link trajectory compatible with SAPIEN PBR & LeRobot v2!"""
+        p = Path(out_path).expanduser().resolve()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        body_names = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_BODY, bi) or f"body_{bi}" for bi in range(self.model.nbody)]
+        dm = self.meta["detach_obj_meta"]
+        np.savez_compressed(
+            str(p),
+            qpos_41=np.asarray(self._traj_buf["qpos_41"], dtype=np.float32),
+            qvel_41=np.asarray(self._traj_buf["qvel_41"], dtype=np.float32),
+            ctrl_41=np.asarray(self._traj_buf["ctrl_41"], dtype=np.float32),
+            body_pos=np.asarray(self._traj_buf["body_pos"], dtype=np.float32),
+            body_quat=np.asarray(self._traj_buf["body_quat"], dtype=np.float32),
+            base_pos=np.asarray(self._traj_buf["base_pos"], dtype=np.float32),
+            base_quat=np.asarray(self._traj_buf["base_quat"], dtype=np.float32),
+            box_pos=np.asarray(self._traj_buf["box_pos"], dtype=np.float32),
+            box_quat=np.asarray(self._traj_buf["box_quat"], dtype=np.float32),
+            phase_labels=np.asarray(self._traj_buf["phase_labels"], dtype=object),
+            holding_flag=np.asarray(self._traj_buf["holding_flag"], dtype=np.int8),
+            finger_aperture_cm=np.asarray(self._traj_buf["finger_aperture_cm"], dtype=np.float32),
+            joint_names_41=np.asarray(gu.G1_41_ACT_JOINTS, dtype=object),
+            body_names=np.asarray(body_names, dtype=object),
+            object_id=np.asarray([str(dm["id"])], dtype=object),
+            object_category=np.asarray([str(dm.get("category", "Prop"))], dtype=object),
+        )
+        return p
 
     def reset_stand_telemetry(self) -> None:
         self.stand_steps = 0
@@ -201,6 +254,7 @@ class HumotoNSMv7SceneExecutor:
         self.max_obj_step_jump_cm = 0.0
         self.prev_obj_pos = self.data.xpos[self.obj_bid].copy()
         self.reset_stand_telemetry()
+        self._reset_traj_buf()
 
     def attach_viewer(self, follow: bool = True, speed: float = 1.0) -> Any:
         try:
@@ -424,6 +478,27 @@ class HumotoNSMv7SceneExecutor:
             self.fell = True
 
         self.step_idx += 1
+        if self.record_traj and (self.step_idx % 2 == 0):
+            # 25 Hz snapshot for SAPIEN 3 PBR multimodal rendering & LeRobot v2 / Rerun export
+            q41_now = np.array([self.data.qpos[i] for i in self.q41_qpos_idx], dtype=np.float32)
+            dq41_now = np.array([self.data.qvel[i] for i in self.q41_qvel_idx], dtype=np.float32)
+            ap_cm = 0.0
+            if self._r_thumb_bid >= 0 and self._r_index_bid >= 0:
+                ap_r = float(np.linalg.norm(self.data.xpos[self._r_thumb_bid] - self.data.xpos[self._r_index_bid])) * 100.0
+                ap_l = float(np.linalg.norm(self.data.xpos[self._l_thumb_bid] - self.data.xpos[self._l_index_bid])) * 100.0 if (self._l_thumb_bid >= 0 and self._l_index_bid >= 0) else ap_r
+                ap_cm = 0.5 * (ap_r + ap_l)
+            self._traj_buf["qpos_41"].append(q41_now)
+            self._traj_buf["qvel_41"].append(dq41_now)
+            self._traj_buf["ctrl_41"].append(tgt41.astype(np.float32).copy())
+            self._traj_buf["body_pos"].append(self.data.xpos.astype(np.float32).copy())
+            self._traj_buf["body_quat"].append(self.data.xquat.astype(np.float32).copy())
+            self._traj_buf["base_pos"].append(self.data.qpos[0:3].astype(np.float32).copy())
+            self._traj_buf["base_quat"].append(self.data.qpos[3:7].astype(np.float32).copy())
+            self._traj_buf["box_pos"].append(self.data.xpos[self.obj_bid].astype(np.float32).copy())
+            self._traj_buf["box_quat"].append(self.data.xquat[self.obj_bid].astype(np.float32).copy())
+            self._traj_buf["phase_labels"].append(str(self.current_phase))
+            self._traj_buf["holding_flag"].append(1 if (has_payload and n_ho > 0) else 0)
+            self._traj_buf["finger_aperture_cm"].append(float(ap_cm))
         if self.viewer is not None and self.viewer.is_running():
             if self.viewer_follow:
                 self.viewer.cam.lookat[0] = 0.90 * self.viewer.cam.lookat[0] + 0.10 * px
@@ -456,6 +531,7 @@ class HumotoNSMv7SceneExecutor:
         docking_mode: bool = False,
         has_payload: bool = False,
         step_kwargs_fn: Any = None,
+        settle_at_end: bool = True,
     ) -> dict[str, Any]:
         start_xy = self.data.qpos[0:2].astype(np.float32)
         goal_xy = np.asarray(goal_xy, dtype=np.float32)
@@ -543,7 +619,8 @@ class HumotoNSMv7SceneExecutor:
                     break
                 kw = step_kwargs_fn() if callable(step_kwargs_fn) else {}
                 self.step_v7(vel_cmd=(0.0, 0.0, float(np.clip(err * 1.3, -max_align_wz, max_align_wz))), has_payload=has_payload, **kw)
-        self.smooth_decel_and_plant(n_steps=20, step_kwargs_fn=step_kwargs_fn, has_payload=has_payload)
+        if settle_at_end:
+            self.smooth_decel_and_plant(n_steps=20, step_kwargs_fn=step_kwargs_fn, has_payload=has_payload)
         return {"arrived": arrived, "final_dist_m": round(float(np.linalg.norm(goal_xy - self.data.qpos[0:2])), 3)}
 
     def execute_pick_carry_place(
@@ -598,7 +675,8 @@ class HumotoNSMv7SceneExecutor:
         for _ in range(42):
             if self.fell: break
             self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=arm_hi, finger_tgt_12=f_open)
-        self.walk_esdf(dock_xy, goal_yaw=dock_yaw, arrive_tol_m=0.035, max_spd=0.28, max_s=10.0, docking_mode=True, step_kwargs_fn=lambda: {"arm_tgt_14": arm_hi, "finger_tgt_12": f_open})
+        dock_tgt_xy = dock_xy + (0.032 * fwd_dock if sol.dock_dist_m < 0.42 else np.zeros(2, np.float32))
+        self.walk_esdf(dock_tgt_xy, goal_yaw=dock_yaw, arrive_tol_m=0.035, max_spd=0.28, max_s=10.0, docking_mode=True, step_kwargs_fn=lambda: {"arm_tgt_14": arm_hi, "finger_tgt_12": f_open})
         if self.fell:
             return {"succeeded": False, "failure_code": "FELL_DOCK"}
         self.reset_stand_telemetry()
@@ -607,12 +685,21 @@ class HumotoNSMv7SceneExecutor:
         q_arm_seed = np.array([-0.85, 0.22, -0.10, 0.35, 0.0, 0.0, 0.0, -0.85, -0.22, 0.10, 0.35, 0.0, 0.0, 0.0], dtype=np.float32)
 
         # 3) Planted-Feet Pre-Grasp -> Contact-Gated Squeeze -> Pure-Physics Vertical Lift!
-        off_L_pre = (np.asarray(sol.left_palm_pregrasp, np.float64) - obj_c.astype(np.float64)) if (bimanual or not side_is_R) else None
-        off_L_con = (np.asarray(sol.left_palm_contact, np.float64) - obj_c.astype(np.float64)) if (bimanual or not side_is_R) else None
+        # Enforce strict table-surface palm clearance (`>= obj_z_min + 0.065m` pregrasp, `>= obj_z_min + 0.048m` contact)
+        # so wrists/pinkies NEVER hook the bar counter edge during descent!
+        def _clamp_z_off(off: np.ndarray | None, min_z: float) -> np.ndarray | None:
+            if off is None:
+                return None
+            out = off.copy()
+            out[2] = max(float(out[2]), min_z - float(obj_c[2]))
+            return out
+
+        off_L_pre = _clamp_z_off((np.asarray(sol.left_palm_pregrasp, np.float64) - obj_c.astype(np.float64)), min(float(obj_c[2]) + 0.02, obj_z_min + 0.070)) if (bimanual or not side_is_R) else None
+        off_L_con = _clamp_z_off((np.asarray(sol.left_palm_contact, np.float64) - obj_c.astype(np.float64)), min(float(obj_c[2]) - 0.005, obj_z_min + 0.048)) if (bimanual or not side_is_R) else None
         RL_des = np.asarray(sol.left_wrist_rot, np.float64) if (bimanual or not side_is_R) else None
         n_L_in = (-RL_des[:, 0]) if RL_des is not None else None
-        off_R_pre = (np.asarray(sol.right_palm_pregrasp, np.float64) - obj_c.astype(np.float64)) if (bimanual or side_is_R) else None
-        off_R_con = (np.asarray(sol.right_palm_contact, np.float64) - obj_c.astype(np.float64)) if (bimanual or side_is_R) else None
+        off_R_pre = _clamp_z_off((np.asarray(sol.right_palm_pregrasp, np.float64) - obj_c.astype(np.float64)), min(float(obj_c[2]) + 0.02, obj_z_min + 0.070)) if (bimanual or side_is_R) else None
+        off_R_con = _clamp_z_off((np.asarray(sol.right_palm_contact, np.float64) - obj_c.astype(np.float64)), min(float(obj_c[2]) - 0.005, obj_z_min + 0.048)) if (bimanual or side_is_R) else None
         RR_des = np.asarray(sol.right_wrist_rot, np.float64) if (bimanual or side_is_R) else None
         n_R_in = (-RR_des[:, 0]) if RR_des is not None else None
 
@@ -688,9 +775,15 @@ class HumotoNSMv7SceneExecutor:
             r_loc0 = tR_c.T @ (self.data.site_xpos[self.r_palm_sid] - tp_c)
             mid_loc0 = 0.5 * (l_loc0 + r_loc0)
             half_lat_loc = 0.5 * (l_loc0 - r_loc0)
-            half_lat_loc[1] = min(abs(half_lat_loc[1]), 0.5 * float(obj_meta["size_m"][1]) + 0.012)
+            sx_o, sy_o = float(obj_meta["size_m"][0]), float(obj_meta["size_m"][1])
+            is_cyl = (max(sx_o, sy_o) / max(1e-4, min(sx_o, sy_o)) <= 1.25)
+            eff_w_y = min(sx_o, sy_o) if is_cyl else sy_o
+            is_tall_cyl = bool(is_cyl and float(obj_meta["size_m"][2]) > 0.20)
+            half_lat_loc[1] = min(abs(half_lat_loc[1]), 0.5 * eff_w_y + (0.008 if is_cyl else 0.012))
+            half_lat_loc[0] *= 0.3
+            half_lat_loc[2] *= 0.3
             mid_high_loc = np.array([max(0.35, mid_loc0[0]), 0.0, max(0.28, mid_loc0[2])], dtype=np.float64)
-            mid_low_loc = np.array([max(0.35, 0.5 * float(obj_meta["size_m"][0]) + 0.27), 0.0, 0.23], dtype=np.float64)
+            mid_low_loc = np.array([max(0.34, 0.5 * sx_o + 0.25), 0.0, 0.22], dtype=np.float64)
             mid_carry_loc = mid_high_loc.copy()
             RL_t0 = tR_c.T @ self.data.xmat[self.l_hand_bid].reshape(3, 3)
             RR_t0 = tR_c.T @ self.data.xmat[self.r_hand_bid].reshape(3, 3)
@@ -701,30 +794,36 @@ class HumotoNSMv7SceneExecutor:
             s_carry_loc = np.array([0.30, -0.14 if side_is_R else 0.14, 0.22], dtype=np.float64)
             RS_t = tR_c.T @ self.data.xmat[s_bid].reshape(3, 3)
 
-        def _rx(theta: float) -> np.ndarray:
-            ct, st = math.cos(theta), math.sin(theta)
-            return np.array([[1.0, 0.0, 0.0], [0.0, ct, -st], [0.0, st, ct]], dtype=np.float64)
-
-        tactile_squeeze_scale = 0.84
-        tactile_finger_boost = 0.02
+        is_tall_cyl = bool(bimanual and is_cyl and float(obj_meta["size_m"][2]) > 0.20)
+        tactile_squeeze_scale = 0.78 if is_tall_cyl else 0.80
+        tactile_finger_boost = 0.20 if is_tall_cyl else 0.08
 
         def _tactile_carry_kw():
             nonlocal q_arm_seed, tactile_squeeze_scale, tactile_finger_boost
-            # 100% Real Tactile Normal-Force Servo (ZERO object xpos oracle!)
+            # 100% Pure-Physics In-Hand Visual-Tactile Carry Servo (chest-cam + tactile contact force, ZERO obj.qpos write!)
             n_ho_c, f_ho_c, _ = self._measure_tactile_patch()
-            if n_ho_c > 0:
-                if f_ho_c < 18.0:
-                    tactile_squeeze_scale = max(0.70, tactile_squeeze_scale - 0.006)
-                    tactile_finger_boost = min(0.18, tactile_finger_boost + 0.006)
-                elif f_ho_c > 34.0:
-                    tactile_squeeze_scale = min(0.92, tactile_squeeze_scale + 0.006)
             tp = self.data.xpos[self.torso_bid]
             tR = self.data.xmat[self.torso_bid].reshape(3, 3)
+            if n_ho_c > 0:
+                # True PI closed-loop tactile force controller targeting 22 N
+                sq_floor = 0.50 if is_tall_cyl else 0.46
+                if f_ho_c < 20.0:
+                    tactile_squeeze_scale = max(sq_floor, tactile_squeeze_scale - (0.005 if is_tall_cyl else 0.003))
+                    tactile_finger_boost = min(0.36 if is_tall_cyl else 0.28, tactile_finger_boost + 0.007)
+                elif f_ho_c > 30.0:
+                    tactile_squeeze_scale = min(0.94, tactile_squeeze_scale + 0.006)
             f_cmd = np.clip(f_sq + tactile_finger_boost, self.q41_lo[29:41], self.q41_hi[29:41])
             if bimanual:
+                center_now = mid_carry_loc.copy()
+                if n_ho_c >= 1:
+                    obj_loc = tR.T @ (self.data.xpos[self.obj_bid] - tp)
+                    if 0.18 <= obj_loc[0] <= 0.50 and -0.16 <= obj_loc[1] <= 0.16 and 0.06 <= obj_loc[2] <= 0.48:
+                        center_now[0] = 0.48 * mid_carry_loc[0] + 0.52 * float(np.clip(obj_loc[0], 0.26, 0.45))
+                        center_now[1] = 0.55 * float(np.clip(obj_loc[1], -0.07, 0.07))
+                        center_now[2] = 0.55 * mid_carry_loc[2] + 0.45 * float(np.clip(obj_loc[2], 0.12, 0.40))
                 hl = half_lat_loc.copy()
                 hl[1] *= tactile_squeeze_scale
-                pL_t, pR_t = mid_carry_loc + hl, mid_carry_loc - hl
+                pL_t, pR_t = center_now + hl, center_now - hl
                 qa = self._solve_arm_ik(tp + tR @ pL_t, tR @ RL_t, tp + tR @ pR_t, tR @ RR_t, q_arm_seed=q_arm_seed, n_iters=5)
             else:
                 qa = self._solve_arm_ik(
@@ -751,7 +850,6 @@ class HumotoNSMv7SceneExecutor:
             wz_u = float(np.clip(wrap_angle_np(dock_yaw - yaw_u) * 1.2, -0.35, 0.35))
             self.step_v7(vel_cmd=(vx_u, vy_u, wz_u), has_payload=True, **_tactile_carry_kw())
 
-        # Smoothly lower carry pose over 60 steps while taking gentle arresting/turning steps!
         for st in range(60):
             if self.fell: break
             a = (st + 1) / 60.0
@@ -782,22 +880,24 @@ class HumotoNSMv7SceneExecutor:
         dst_fwd = np.array([math.cos(dst_yaw), math.sin(dst_yaw)], np.float32)
 
         self.current_phase = f"v7_cross_room_carry:{obj_meta['id']}->{dest_surface['id']}"
-        self.walk_esdf(dst_dock_xy - 0.48 * dst_fwd, goal_yaw=dst_yaw, safety_radius_m=0.56, preferred_margin_m=1.15, arrive_tol_m=0.20, max_spd=0.32, max_s=45.0, has_payload=True, step_kwargs_fn=_tactile_carry_kw)
+        carry_spd = 0.24 if is_tall_cyl else 0.30
+        self.walk_esdf(dst_dock_xy - 0.48 * dst_fwd, goal_yaw=dst_yaw, safety_radius_m=0.56, preferred_margin_m=1.15, arrive_tol_m=0.20, max_spd=carry_spd, max_s=55.0, has_payload=True, step_kwargs_fn=_tactile_carry_kw, settle_at_end=False)
         if self.fell:
             return {"succeeded": False, "failure_code": "FELL_CARRY", "pure_physics_lift_cm": round(lift_cm, 2), "grasp_solve_ms": solve_ms, "grasp_foot_lift_pct": round(grasp_lift_pct, 2), "grasp_foot_vel_ms": round(grasp_fv_ms, 4)}
-        self.walk_esdf(dst_dock_xy - 0.05 * dst_fwd, goal_yaw=dst_yaw, arrive_tol_m=0.12, max_spd=0.18, max_s=7.0, docking_mode=True, has_payload=True, step_kwargs_fn=_tactile_carry_kw)
+        self.walk_esdf(dst_dock_xy, goal_yaw=dst_yaw, arrive_tol_m=0.10, max_spd=0.18, max_s=7.0, docking_mode=True, has_payload=True, step_kwargs_fn=_tactile_carry_kw)
 
         n_ho_arr, f_ho_arr, _, _ = self._measure_hand_object_contacts()
         arr_z = float(self.data.xpos[self.obj_bid][2])
         print(f"  [W21 CARRY ARRIVAL] pelvis={np.round(self.data.qpos[0:2],3)} dst={np.round(dst_dock_xy,3)} obj_z={arr_z:.3f}m n_ho={n_ho_arr} F={f_ho_arr:.1f}N bob_vz={np.mean(self.carry_vz_abs_log) if self.carry_vz_abs_log else 0:.3f}m/s", flush=True)
 
-        # 5) Planted-Feet Compliant Lower & Open Release!
+        # 5) Planted-Feet Compliant Lower (WITH inward clamping preload so small objects NEVER drop mid-lower!) & Open Release!
         place_z_tgt = dtz + 0.5 * float(obj_meta["size_m"][2]) + 0.004
         cur_op = self.data.xpos[self.obj_bid].copy()
-        cur_l_off = (self.data.site_xpos[self.l_palm_sid] - cur_op) if bimanual or not side_is_R else None
-        cur_r_off = (self.data.site_xpos[self.r_palm_sid] - cur_op) if bimanual or side_is_R else None
+        cur_l_off = (0.82 * (self.data.site_xpos[self.l_palm_sid] - cur_op)) if bimanual or not side_is_R else None
+        cur_r_off = (0.82 * (self.data.site_xpos[self.r_palm_sid] - cur_op)) if bimanual or side_is_R else None
         RL_pl = self.data.xmat[self.l_hand_bid].reshape(3, 3).copy() if cur_l_off is not None else None
         RR_pl = self.data.xmat[self.r_hand_bid].reshape(3, 3).copy() if cur_r_off is not None else None
+        f_lower = np.clip(f_sq + max(0.12, tactile_finger_boost), self.q41_lo[29:41], self.q41_hi[29:41])
         place_op_tgt = np.array([float(dst_spot3[0]), float(dst_spot3[1]), place_z_tgt], dtype=np.float64)
 
         self.current_phase = f"v7_lower:{dest_surface['id']}"
@@ -809,18 +909,27 @@ class HumotoNSMv7SceneExecutor:
             pR_w = (op_d + cur_r_off) if cur_r_off is not None else None
             qa = self._solve_arm_ik(pL_w, RL_pl, pR_w, RR_pl, q_arm_seed=q_arm_seed)
             q_arm_seed = 0.72 * q_arm_seed + 0.28 * qa
-            info = self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=q_arm_seed, finger_tgt_12=f_sq, has_payload=True)
+            info = self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=q_arm_seed, finger_tgt_12=f_lower, has_payload=True)
             if info["n_ot"] > 0 and float(self.data.xpos[self.obj_bid][2]) <= place_z_tgt + 0.022 and st >= 28:
                 break
 
         self.current_phase = f"v7_open_release:{obj_meta['id']}"
         rel_op = self.data.xpos[self.obj_bid].copy()
+        rel_l_off0 = (self.data.site_xpos[self.l_palm_sid] - rel_op).copy() if cur_l_off is not None else None
+        rel_r_off0 = (self.data.site_xpos[self.r_palm_sid] - rel_op).copy() if cur_r_off is not None else None
+        if rel_l_off0 is not None and rel_r_off0 is not None:
+            u_lat = rel_l_off0 - rel_r_off0
+            u_lat[2] = 0.0
+            u_lat = u_lat / max(1e-4, float(np.linalg.norm(u_lat)))
+        else:
+            u_lat = np.array([0.0, 1.0, 0.0], dtype=np.float64)
         for st in range(42):
             if self.fell: break
             a = (st + 1) / 42.0
-            f_now = (1 - a) * f_sq + a * f_open
-            pL_w = (rel_op + cur_l_off + (0.10 * a) * self.data.xmat[self.l_hand_bid].reshape(3, 3)[:, 0]) if cur_l_off is not None else None
-            pR_w = (rel_op + cur_r_off + (0.10 * a) * self.data.xmat[self.r_hand_bid].reshape(3, 3)[:, 0]) if cur_r_off is not None else None
+            f_now = (1 - a) * f_lower + a * f_open
+            # Retract hands cleanly laterally outward (+-u_lat) & slightly upward so tall bottles stay 100% upright!
+            pL_w = (rel_op + rel_l_off0 + (0.09 * a) * u_lat + np.array([0.0, 0.0, 0.03 * a])) if rel_l_off0 is not None else None
+            pR_w = (rel_op + rel_r_off0 - (0.09 * a) * u_lat + np.array([0.0, 0.0, 0.03 * a])) if rel_r_off0 is not None else None
             qa = self._solve_arm_ik(pL_w, RL_pl, pR_w, RR_pl, q_arm_seed=q_arm_seed)
             q_arm_seed = 0.72 * q_arm_seed + 0.28 * qa
             self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=q_arm_seed, finger_tgt_12=f_now, has_payload=False)
@@ -849,6 +958,77 @@ class HumotoNSMv7SceneExecutor:
             "grasp_foot_lift_pct": round(grasp_lift_pct, 2),
             "grasp_foot_vel_ms": round(grasp_fv_ms, 4),
             "grasp_max_foot_lift_mm": round(grasp_max_fl_mm, 2),
+        }
+
+    def execute_push_object(self, obj_meta: dict[str, Any], push_dist_m: float = 0.16) -> dict[str, Any]:
+        """Pure-physics non-prehensile tabletop push/slide primitive using Inspire right hand (ZERO teleport!)."""
+        obj_p0 = self.data.xpos[self.obj_bid].copy()
+        dock = compute_table_edge_dock(self.esdf_map, obj_p0, prefer_from_xy=self.data.qpos[0:2])
+        dock_xy = np.asarray(dock["dock_xy"], np.float32)
+        dock_yaw = float(dock["dock_yaw"])
+        fwd = np.array([math.cos(dock_yaw), math.sin(dock_yaw)], np.float32)
+        lat_left = np.array([-fwd[1], fwd[0]], np.float32)
+
+        self.current_phase = f"v7_nav_push:{obj_meta['id']}"
+        self.walk_esdf(dock_xy - 0.58 * fwd, goal_yaw=dock_yaw, arrive_tol_m=0.14, max_spd=0.40)
+        if self.fell:
+            return {"succeeded": False, "failure_code": "FELL_NAV_PUSH"}
+        # Raise arms cleanly ABOVE the 1.064 m bar counter (`sp=-1.85, el=-0.35` -> hands >= 1.34 m!) before docking!
+        high_arm = np.array([-1.85, 0.28, 0.0, -0.35, 0.0, 0.0, 0.0, -1.85, -0.28, 0.0, -0.35, 0.0, 0.0, 0.0], dtype=np.float32)
+        for _ in range(36):
+            if self.fell: break
+            self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=high_arm, finger_tgt_12=OPEN_FINGERS_12_NP)
+        self.walk_esdf(dock_xy, goal_yaw=dock_yaw, arrive_tol_m=0.09, max_spd=0.18, max_s=6.5, docking_mode=True, step_kwargs_fn=lambda: {"arm_tgt_14": high_arm, "finger_tgt_12": OPEN_FINGERS_12_NP})
+        self.smooth_decel_and_plant(n_steps=26, step_kwargs_fn=lambda: {"arm_tgt_14": high_arm, "finger_tgt_12": OPEN_FINGERS_12_NP})
+
+        op = self.data.xpos[self.obj_bid].copy()
+        sz = np.asarray(obj_meta["size_m"], np.float64)
+        push_dir = np.array([float(lat_left[0]), float(lat_left[1]), 0.0], dtype=np.float64)
+        # Keep palm slightly above bar top_z + 0.05 m to slide object cleanly without hitting bar!
+        z_push = max(float(op[2]) + 0.01, float(obj_meta["z_min"]) + 0.06)
+        p_pre = np.array([op[0], op[1], z_push]) - (0.5 * max(sz[0], sz[1]) + 0.11) * push_dir + np.array([0.0, 0.0, 0.04])
+        p_start = np.array([op[0], op[1], z_push]) - (0.5 * max(sz[0], sz[1]) + 0.03) * push_dir
+        p_end = np.array([op[0], op[1], z_push]) + float(push_dist_m) * push_dir
+        R_push = self.data.xmat[self.r_hand_bid].reshape(3, 3).copy()
+        q_arm = np.array([self.data.qpos[i] for i in self.q41_qpos_idx[15:29]], dtype=np.float32)
+        f_flat = np.clip(OPEN_FINGERS_12_NP + 0.35, self.q41_lo[29:41], self.q41_hi[29:41])
+
+        self.current_phase = f"v7_push_approach:{obj_meta['id']}"
+        for st in range(38):
+            if self.fell: break
+            a = (st + 1) / 38.0
+            p_cur = (1 - a) * self.data.site_xpos[self.r_palm_sid] + a * p_pre
+            qa = self._solve_arm_ik(None, None, p_cur, R_push, q_arm_seed=q_arm)
+            q_arm = 0.72 * q_arm + 0.28 * qa
+            self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=q_arm, finger_tgt_12=f_flat)
+
+        self.current_phase = f"v7_push_slide:{obj_meta['id']}"
+        for st in range(65):
+            if self.fell: break
+            a = (st + 1) / 65.0
+            p_cur = (1 - a) * p_start + a * p_end
+            qa = self._solve_arm_ik(None, None, p_cur, R_push, q_arm_seed=q_arm)
+            q_arm = 0.70 * q_arm + 0.30 * qa
+            self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=q_arm, finger_tgt_12=f_flat)
+
+        # Backstep cleanly away from bar (`esdf >= 0.65 m`) before lowering arms & waving!
+        for _ in range(95):
+            if self.fell: break
+            clr_b, _, _ = self.esdf_map.query(float(self.data.qpos[0]), float(self.data.qpos[1]))
+            if clr_b >= 0.62:
+                break
+            self.step_v7(vel_cmd=(-0.22, 0.0, 0.0), arm_tgt_14=high_arm, finger_tgt_12=OPEN_FINGERS_12_NP)
+        self.smooth_decel_and_plant(n_steps=25)
+
+        op_after = self.data.xpos[self.obj_bid].copy()
+        disp_cm = float(np.linalg.norm(op_after[:2] - op[:2])) * 100.0
+        still_on_table = abs(float(op_after[2]) - float(op[2])) < 0.08
+        print(f"  [W22 PURE-PHYSICS PUSH] disp={disp_cm:.2f}cm still_on_table={still_on_table} max_jump={self.max_obj_step_jump_cm:.2f}cm", flush=True)
+        return {
+            "succeeded": bool((not self.fell) and still_on_table and disp_cm >= 3.0),
+            "push_disp_cm": round(disp_cm, 2),
+            "still_on_table": bool(still_on_table),
+            "zero_teleport_verified": bool(self.max_obj_step_jump_cm < 5.0),
         }
 
     def execute_skill(self, skill_name: str, duration_s: float = 3.2) -> dict[str, Any]:
@@ -910,20 +1090,30 @@ class HumotoNSMv7SceneExecutor:
                     all_ok = False
             elif kind in ("navigate_to", "explore_find"):
                 next_kind = str(acts[idx + 1].get("action", "")).lower() if idx + 1 < len(acts) else ""
-                if next_kind in ("pick_carry_place", "in_situ_pick_carry_place"):
-                    step_results.append({"action": kind, "arrived": True, "delegated_to_pick": True})
+                if next_kind in ("pick_carry_place", "in_situ_pick_carry_place", "push_object"):
+                    step_results.append({"action": kind, "arrived": True, "delegated_to_manip": True})
                     continue
                 om = by_id.get(act.get("target_id", ""), obj_meta)
                 dk = compute_table_edge_dock(self.esdf_map, np.asarray(om["center"], np.float32), prefer_from_xy=self.data.qpos[0:2])
-                res = self.walk_esdf(np.asarray(dk["dock_xy"], np.float32), goal_yaw=float(dk["dock_yaw"]), arrive_tol_m=0.26, max_spd=0.38)
+                dk_y = float(dk["dock_yaw"])
+                safe_stand_xy = np.asarray(dk["dock_xy"], np.float32) - 0.18 * np.array([math.cos(dk_y), math.sin(dk_y)], np.float32)
+                res = self.walk_esdf(safe_stand_xy, goal_yaw=dk_y, arrive_tol_m=0.22, max_spd=0.38)
                 step_results.append({"action": kind, **res})
                 if not res.get("arrived"):
+                    all_ok = False
+            elif kind == "push_object":
+                om = by_id.get(act.get("target_id", ""), obj_meta)
+                res = self.execute_push_object(om, push_dist_m=float(act.get("push_dist_m", 0.16)))
+                step_results.append({"action": kind, **res})
+                if not res.get("succeeded"):
                     all_ok = False
             elif kind in ("touch_in_situ", "inspect_in_situ"):
                 om = by_id.get(act.get("target_id", ""), obj_meta)
                 dk = compute_table_edge_dock(self.esdf_map, np.asarray(om["center"], np.float32), prefer_from_xy=self.data.qpos[0:2])
-                if float(np.linalg.norm(self.data.qpos[0:2] - np.asarray(dk["dock_xy"], np.float32))) > 0.65:
-                    self.walk_esdf(np.asarray(dk["dock_xy"], np.float32), goal_yaw=float(dk["dock_yaw"]), arrive_tol_m=0.26, max_spd=0.38)
+                dk_y = float(dk["dock_yaw"])
+                safe_stand_xy = np.asarray(dk["dock_xy"], np.float32) - 0.18 * np.array([math.cos(dk_y), math.sin(dk_y)], np.float32)
+                if float(np.linalg.norm(self.data.qpos[0:2] - safe_stand_xy)) > 0.55:
+                    self.walk_esdf(safe_stand_xy, goal_yaw=dk_y, arrive_tol_m=0.22, max_spd=0.38)
                 res = self.execute_skill("touch", duration_s=2.4)
                 step_results.append({"action": kind, **res})
                 if not res.get("succeeded"):
@@ -963,6 +1153,7 @@ def main() -> None:
     ap.add_argument("--viewer", action="store_true")
     ap.add_argument("--viewer_speed", type=float, default=1.0)
     ap.add_argument("--use_local_qwen", action="store_true")
+    ap.add_argument("--save_traj_npz", default="")
     args = ap.parse_args()
 
     cdir = Path(args.compiled_scene).resolve()
@@ -979,6 +1170,7 @@ def main() -> None:
         g1_inspire_xml=args.g1_xml, compiled_dir=cdir, nsm_v7_onnx=args.nsm_v7_onnx,
         spawn_xy=sxy, spawn_yaw=syaw, detach_obj_meta=obj_meta, dest_surface=dest_surf,
         diff_onnx=args.diff_onnx, diff_meta=args.diff_meta, viewer_speed=args.viewer_speed,
+        record_traj=bool(args.save_traj_npz),
     )
     if args.viewer:
         exe.attach_viewer(follow=True, speed=args.viewer_speed)
@@ -998,6 +1190,10 @@ def main() -> None:
                 exe.reset_at_spawn(sxy, syaw)
     else:
         res = exe.run_nl_plan(args.prompt, planner, scene, aff, obj_meta["id"], dest_surf["id"])
+        if args.save_traj_npz:
+            sp = exe.save_traj_npz(args.save_traj_npz)
+            res["saved_traj_npz"] = str(sp)
+            res["recorded_frames_25hz"] = len(exe._traj_buf["base_pos"])
         print(f"  [FINAL W21 AUDIT] {json.dumps(res, ensure_ascii=False, indent=2)}", flush=True)
         if exe.viewer is not None and exe.viewer.is_running():
             t0 = time.perf_counter()

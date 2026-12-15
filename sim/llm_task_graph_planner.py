@@ -33,10 +33,11 @@ Convert the user's instruction into an EXACT ordered JSON array of atomic action
 Allowed action objects:
 1. {"action": "explore_find", "target_id": "<entity_id>", "query": "<short visual query>"}
 2. {"action": "in_situ_pick_carry_place", "target_id": "<interactive_entity_id>", "dest_surface_id": "<surface_id>", "grasp_mode": "single_hand_pinch|bimanual_power_wrap", "hand": "right|left|both"}
-3. {"action": "touch_in_situ", "target_id": "<entity_id>"}
-4. {"action": "inspect_in_situ", "target_id": "<entity_id>"}
-5. {"action": "perform_humoto_skill", "skill_name": "humoto_vase_grasp_transfer|humoto_mug_power_grasp|humoto_table_touch_grasp"}
-6. {"action": "perform_skill", "clip": "ai4anim_wave|kimodo_squat|kimodo_punch"}
+3. {"action": "push_object", "target_id": "<interactive_entity_id>", "push_dist_m": 0.16}
+4. {"action": "touch_in_situ", "target_id": "<entity_id>"}
+5. {"action": "inspect_in_situ", "target_id": "<entity_id>"}
+6. {"action": "perform_humoto_skill", "skill_name": "humoto_vase_grasp_transfer|humoto_mug_power_grasp|humoto_table_touch_grasp"}
+7. {"action": "perform_skill", "clip": "ai4anim_wave|celebrate|kimodo_squat|kimodo_punch"}
 
 Grasp-Affordance Rules:
 - Check each object's `true_contact_reachable` and `recommended_grasp_mode` in the catalog!
@@ -115,10 +116,13 @@ class LLMTaskGraphPlanner:
         resolved: list[dict[str, Any]] = []
         for a in raw_actions:
             atype = a.get("action", "")
-            if atype in ("explore_find", "touch_in_situ", "inspect_in_situ", "navigate_to"):
+            if atype in ("explore_find", "touch_in_situ", "inspect_in_situ", "navigate_to", "push_object"):
                 tid = a.get("target_id", "")
                 if tid in ent_map:
-                    resolved.append({"action": atype, "entity": ent_map[tid], "query": a.get("query", ent_map[tid]["category"])})
+                    item = {"action": atype, "entity": ent_map[tid], "query": a.get("query", ent_map[tid]["category"])}
+                    if atype == "push_object":
+                        item["push_dist_m"] = float(a.get("push_dist_m", 0.16))
+                    resolved.append(item)
             elif atype == "in_situ_pick_carry_place":
                 tid = a.get("target_id", "")
                 did = a.get("dest_surface_id", "")

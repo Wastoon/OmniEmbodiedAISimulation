@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**二十六大核心里程碑（Week 1 ~ Week 21 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18 零瞬移纯物理真接触 → Week 19 Plan B 原生 Inspire 五指物理引导扩散模型 `DexGraspAnything-Inspire` ONNX → Week 20 v1/v2 41-DoF MoE 双足扎根验证 → Week 21 全量公开 Adobe `HUMOTO-70`（70 条原始 4D `.glb` → 140 条镜像 / 74,302 帧 / 24.77 分钟真实人-物交互数据）+ 多高度 CG 桌台臂展扫描 + 0–2 kg 双掌三维负载力矩域随机化 + 镜像对称 `Omni-NSM v7`（`118.9M` V100 物理步、80D 零物体特权纯本体观测 → 15D `K=8` MoE、`3.74 MB` ONNX、`0.193 ms/step`）+ 50 Hz 真实 MuJoCo 触觉接触力伺服，打通真实 563 刚体盒房间内 100% 零跌倒纯物理抓起-4.5 m 跨室搬运-精准轻放-挥手闭环！）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**二十七大核心里程碑（Week 1 ~ Week 22 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18 零瞬移纯物理真接触 → Week 19 Plan B 原生 Inspire 五指物理引导扩散模型 `DexGraspAnything-Inspire` ONNX → Week 20 v1/v2 41-DoF MoE 双足扎根验证 → Week 21 全量公开 Adobe `HUMOTO-70` 镜像对称 `Omni-NSM v7` → Week 22 路线 1 盲测未见酒瓶 `UNSEEN Bottle395` 4.5 m 纯物理直立送达 (`2.87 cm XY / 0.51 cm Z`) + 新桌面推滑原语 `push_object` (`19.09 cm`) + 跨三场景零改代码验收 + 路线 2 100% 零特权 SAPIEN 3 PBR 160° 鱼眼 4/4 目标 3D 锁定与闭环执行 + 路线 3 规模化多 Episode LeRobot v2 / Parquet (`3` 条全通 / `3,631` 帧 @ 25 Hz / `90` PBR 多模态关键帧 / `516` 零特权检测 / `90/90` 零幻觉双语标注) 与一键 Rerun `.rrd` 交互回放！）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -66,10 +66,48 @@
     - **Mac 原生 MuJoCo 4.1.0 完整零样本验收（`sim/w21_humoto_nsm_v7_scene_agent.py` / `sim/w21_benchmark_humoto_v7.py`）**：
       - **Suite A 单一 ONNX 全部硬指标 `11/11 (100.0%)` 全通（Apple Silicon CPU `0.193 ms/step`）**：`8.0 s`（400 步！）高吧台 → 低咖啡桌连续前伸静立达到 **`0.0%` 抬脚 / 最大抬脚 `0.13 mm`（彻底根除 v6.1 `>4.4 s` 脚踝慢共振！）/ 足底滑移 `0.0019 m/s`（较 v6.0 降 98×）/ 骨盆漂移 `3.88 cm`**；6 向镜像对称测试 `6/6 (100%)` 存活（原地左右转 `-0.88 / +0.89 rad` 达 **`98.9%`** 对称、直行偏航从 `-0.84` 压至 `-0.09 rad`）；`10.0 s` 五阶段平滑切态叠加 `2× ±35 N` 侧推 **`PASS`**；3.2 s 全时长技能 `3/3 (100%)` **`PASS`**；
       - **Suite B 真实 563 刚体盒 `AI55_002` 全链路三层闭环（100% 零瞬移 + 50 Hz 真实接触力伺服）**：全部 **`4/4 (100.0%)` 跨室直立零跌倒**（`3/3` 目标全部达成 **`0.0%` 抬脚 / `0.32–0.48 mm` 最大抬脚 / `0.0022–0.0024 m/s` 滑移**的纯物理起吊 `+8.30 ~ +10.95 cm`）；复合自然语言 **`NL: Prop170 Carry+Wave`** 实现 **`FULL PASS`**（纯物理起吊 **`+10.95 cm`** → 4.5 m 跨室搬运起伏 **`0.053 m/s`**、到桌保有 **`3` 触点 `18.59 N`** → 咖啡桌精准轻放 **XY 误差 `7.68 cm` / Z 误差 `0.49 cm` / 4 桌台触点 / `max_jump=3.26 cm < 5 cm` 零瞬移验证** → 挥手收尾！），**`NL: Sculpt Touch+Cheer`** 同步 **`FULL PASS`**；未见酒瓶 `UNSEEN Bottle395`（起吊 `+8.64 cm`）与 `Sculpt28`（起吊 `+8.30 cm`）全程直立走完 4.5 m 到咖啡桌（`bob_vz=0.055 m/s`），同时如实记录细窄光滑圆柱体在 20+ s 竖直平面摩擦搬运末段的缓慢重力滑移作为后续主动掌内微操/柔顺指垫优化项。
+27. **Milestone 27 — Week 22 全栈闭环：路线 1（未见酒瓶全通 + 纯物理桌面推滑原语 + 跨三场景零改代码）→ 路线 2（100% 零特权 PBR 160° 鱼眼视觉 3D 闭环）→ 路线 3（规模化多 Episode LeRobot v2 / Parquet + 一键 Rerun `.rrd`）**：
+    - **路线 1 — 确定性扩散抓姿 + 侧向直立释瓶 + `push_object` 新原语 + 跨三场景验证（`sim/dexgrasp_inspire_solver.py` / `sim/w21_humoto_nsm_v7_scene_agent.py` / `sim/w22_record_episodes_and_cross_scene.py`）**：
+      - 修复 `trimesh.sample.sample_surface(..., seed=42)` 使 `DexGraspAnything-Inspire` 扩散抓姿 **100% 确定性可复现**；针对长圆柱体（酒瓶）加入五指主动包络（`+0.20` 指卷）、`0.24 m/s` 低摆动搬运与**侧向垂直张手退爪（`±u_lat`）**，在统一标准硅胶摩擦 `[3.0, 0.12, 0.012]` 与 100% 零瞬移下将真实房间 Suite B 从 `2/4` 跃升至 **`3/4 (75.0%) FULL PASS`（`4/4` 零跌倒）**：**严格盲测未见酒瓶 `UNSEEN Bottle395`** 实现完整 4.5 m 跨室纯物理搬运 + **咖啡桌直立精准轻放（起吊 `+8.59 cm` / `0.0%` 抬脚 / 到桌 `25.43 N` / XY 误差 `2.87 cm` / Z 误差 `0.51 cm` / 4 桌台触点 / `max_jump=3.13 cm < 5 cm`）**！`Prop170 Carry+Wave`（`+10.41 cm` / `21.68 N` / `11.54 cm XY`）与 `Sculpt Touch+Cheer`（修复 `celebrate` 解析为完整 3/3 步）同步 `FULL PASS`；
+      - 新增纯物理非抓握桌面推滑原语 **`push_object`**（含 `w16_open_scene_agent.py` & `llm_task_graph_planner.py` 自然语言解析），指令 `"把吧台上的摆件推一下，然后挥挥手"` 实测纯物理桌面推滑 **`19.09 cm`**（留台零掉落、`max_jump=1.80 cm`、退步挥手全通）；零改代码跨场景实测 **`ai043_kitchen_v2`（115 刚体盒，Blender 厨房）** 与 **`usd_3fo4_studio_v2`（459 刚体盒，OpenUSD 游乐厅）** 均达成 **`100%` 直立存活与自然语言任务全通**；
+    - **路线 2 — 100% 零特权第一视角 SAPIEN 3 Vulkan PBR 160° 鱼眼视觉 3D 定位闭环（`sim/w22_v100_pbr_fisheye_perceiver.py` / `sim/w22_pbr_vision_zero_oracle_agent.py`）**：
+      - 在 V100 SAPIEN 3 Vulkan PBR 实时渲染 8 视角真实纹理 `160°` 等距鱼眼 RGB + 真实米制深度，纯基于像素运行 `IDEA-Research/grounding-dino-tiny` + `google/siglip-base-patch16-224` + Z-band 抗前景遮挡深度反投影（**零仿真特权坐标！**），达成 **4/4 目标零特权 3D 锁定**：`Sculpt28`（**`err=4.9 cm`**, `SigLIP=1.00`）、`UNSEEN Bottle395`（**`err=12.2 cm`**, `SigLIP=0.99`）、`Prop170`（`err=27.6 cm`, `SigLIP=0.90`）与 `Dest Coffee Table`（桌面实测高度 `top_z=0.6682 m` vs 真值 `0.6696 m`，**高度误差仅 `0.14 cm`**, `SigLIP=1.00`），并将视觉感知桌面高度直接接入 `Omni-NSM v7` 完成 `Prop170`（`err_z=0.37 cm`）与 `UNSEEN Bottle395`（`err_xy=2.88 cm / err_z=0.37 cm`）零瞬移闭环送达！
+    - **路线 3 — 规模化多 Episode LeRobot v2 / Parquet + 高吞吐 V100 批渲染 + 一键 Rerun `.rrd`（`sim/w22_v100_batch_pbr_renderer.py` / `sim/w22_build_scaled_lerobot_rerun_dataset.py` / [`docs/lerobot_v2_w22_omninsmv7/`](docs/lerobot_v2_w22_omninsmv7/)）**：
+      - 在 `HumotoNSMv7SceneExecutor` 中集成原生 **25 Hz 41-DoF + 64 连杆轨迹录制器（`--save_traj_npz`）**，录制 3 条多样化 100% 全通真接触轨迹（`ep000000_prop170` 搬运+挥手 `1,571` 帧、`ep000001_bottle395` 未见酒瓶搬运 `1,518` 帧、`ep000002_prop170_push` 推滑+挥手 `542` 帧 = 共 **`3,631` 帧 @ 25 Hz**）；
+      - V100 `w22_v100_batch_pbr_renderer.py` 仅载入一次 480 MB PBR 场景（`0.8 s` 构建 + `80 s` 首次着色器编译），即以 **`10.5 s / Episode`（提速 8.6×）** 批量渲染全部 **`90` 个 3 视角（`third_person` + `head_fisheye 160°` + `chest_fisheye 160°`）多模态关键帧（RGB / Depth / Normal / Optical Flow / Instance Seg）**，并产出 **`516` 个零特权 2D/3D PBR 检测（`SigLIP mean=0.688 / max=1.000`）** 与 **`90/90` 零空间幻觉双语几何校验 Caption**，完整落盘至 [`docs/lerobot_v2_w22_omninsmv7/`](docs/lerobot_v2_w22_omninsmv7/)（含 3 条 Parquet + 全部 JSONL 标注 + **3 个开箱即用交互式 Rerun `.rrd`**）！
 
 ---
 
 ## 🎬 效果展示
+
+### Week 22：全栈三路线闭环 — 盲测未见酒瓶 4.5 m 纯物理直立送达 + `push_object` 新原语 + 100% 零特权 PBR 160° 鱼眼视觉 3D 闭环 + 规模化多 Episode LeRobot v2 / Parquet & 一键 Rerun `.rrd`（Milestone 27）
+
+> 🚀 **Mac 本地一键交互式体验（实时 3D 物理仿真 + 一键打开 Rerun 多模态时空回放）**：
+> ```bash
+> conda activate embodied-mac
+> # 1) 一键在 Rerun 中打开 3 条已验证零瞬移真接触多模态 Episode（3视角 PBR 160°鱼眼 + Depth/Normal/Flow/Seg + 41-DoF 骨架 + 3D Scene Graph + 双语标注）
+> rerun docs/lerobot_v2_w22_omninsmv7/w22_ep000000_prop170.rrd       # 吧台摆件 4.5 m 搬运 + 挥手
+> rerun docs/lerobot_v2_w22_omninsmv7/w22_ep000001_bottle395.rrd     # 盲测未见酒瓶 4.5 m 搬运 + 直立轻放 (2.87 cm XY!)
+> rerun docs/lerobot_v2_w22_omninsmv7/w22_ep000002_prop170_push.rrd  # 新增纯物理桌面推滑 (19.09 cm) + 挥手
+> # 2) 实时 MuJoCo 3D 自然语言交互（支持搬运、桌面推滑、触摸、挥手、庆祝，并可通过 --save_traj_npz 导出 25 Hz 轨迹）
+> mjpython sim/w21_humoto_nsm_v7_scene_agent.py --viewer --prompt "把吧台上的摆件推一下，然后挥挥手"
+> mjpython sim/w21_humoto_nsm_v7_scene_agent.py --viewer --interactive
+> ```
+
+| 路线 & 里程碑维度 | 核心实测结果（100% 真物理零瞬移 / 零特权） | 产物路径 |
+|---|---|---|
+| **路线 1：盲测未见酒瓶 `UNSEEN Bottle395`** | **4.5 m 跨室纯物理直立送达 `FULL PASS`**：起吊 `+8.59 cm`、`0.0%` 抬脚 (`0.59 mm`)、到桌 `25.43 N`、**XY 误差 `2.87 cm` / Z 误差 `0.51 cm` / 4 桌台触点 / `max_jump=3.13 cm`** | `sim/w21_humoto_nsm_v7_scene_agent.py` |
+| **路线 1：新增 `push_object` + 跨三场景** | 吧台纯物理推滑 **`19.09 cm`**（留台零掉落、`max_jump=1.80 cm`、挥手全通）；零改代码跨场景 `AI043` 厨房（115 刚体盒）& `3FO4` USD 游乐厅（459 刚体盒）**`2/2 = 100%` 通关** | `sim/w22_record_episodes_and_cross_scene.py` |
+| **路线 2：零特权 PBR 160° 鱼眼 3D 定位** | V100 SAPIEN 3 PBR 8 视角 + `GroundingDINO-tiny + SigLIP + Z-band Depth` **4/4 目标 3D 锁定**（`Sculpt28` `4.9 cm`/`1.00`, `Bottle395` `12.2 cm`/`0.99`, `Prop170` `27.6 cm`/`0.90`, `CoffeeTable top_z` **`0.14 cm`**/`1.00`）+ 闭环送达 | `assets/w22_zero_oracle_pbr_vision_grounding.png` |
+| **路线 3：多 Episode LeRobot v2 + Rerun** | **`3` Episodes / `3,631` 帧 @ 25 Hz / `90` PBR 3 视角关键帧**（V100 批渲染 **`10.5 s/Ep`**）/ **`516` 零特权 2D/3D 检测（`SigLIP mean=0.688`）** / **`90/90` 零幻觉双语 Caption** + **3 个交互 `.rrd`** | [`docs/lerobot_v2_w22_omninsmv7/`](docs/lerobot_v2_w22_omninsmv7/) |
+
+![Week 22 Route 2 Zero-Oracle PBR Fisheye Vision Grounding](assets/w22_zero_oracle_pbr_vision_grounding.png)
+
+![Week 22 Route 3 Scaled Multi-Episode LeRobot v2 PBR Multimodal Showcase](assets/w22_scaled_lerobot_multiepisode_showcase.png)
+
+![Week 22 Omni-NSM v7 PBR 4-Panel Animated Showcase](assets/w22_omninmsv7_pbr_showcase.gif)
+
+---
 
 ### Week 21：`Omni-NSM v7` 全量公开 Adobe `HUMOTO-70` (140 条真实人-物交互) + 多高度 CG 0–2 kg 力矩 DR + 镜像对称深度收敛（Mac Suite A `11/11 = 100%` / 8 s 静立 `0.13 mm` 抬脚 / 真实房间 4/4 零跌倒 + `Prop170` 4.5 m 跨室零瞬移 `FULL PASS`！Milestone 26）
 

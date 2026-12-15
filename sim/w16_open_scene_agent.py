@@ -187,7 +187,7 @@ def _split_compound_clauses(prompt: str) -> list[str]:
     parts = [s.strip(" ，,。；;") for s in re.split(primary_pat, txt, flags=re.IGNORECASE) if s and s.strip(" ，,。；;")]
 
     # Second pass: split intra-clause "再<verb>" (e.g. "走过去摸一下再挥挥手" -> ["走过去摸一下", "挥挥手"])
-    action_re = r"(?:[，,\s]*再)(?=(?:走|找|去|把|搬|拿|抓|摸|触碰|碰|看|观察|检查|巡视|左转|右转|转|往|向|挥|深蹲|蹲|打|做|停))"
+    action_re = r"(?:[，,\s]*再)(?=(?:走|找|去|把|搬|拿|抓|推|滑|摸|触碰|碰|看|观察|检查|巡视|左转|右转|转|往|向|挥|庆祝|欢呼|深蹲|蹲|打|做|停))"
     clauses: list[str] = []
     for seg in parts:
         sub = [s.strip(" ，,。；;") for s in re.split(action_re, seg) if s and s.strip(" ，,。；;")]
@@ -209,6 +209,8 @@ def _parse_single_clause(
     clause_skills: list[str] = []
     if any(k in p_low for k in ("挥挥手", "挥手", "打招呼", "wave", "greet", "say hi")):
         clause_skills.append("ai4anim_wave")
+    if any(k in p_low for k in ("庆祝", "欢呼", "举手", "celebrate", "cheer")):
+        clause_skills.append("celebrate")
     if any(k in p_low for k in ("深蹲", "蹲下", "squat")):
         clause_skills.append("kimodo_squat")
     if any(k in p_low for k in ("打拳", "出拳", "拳击", "punch", "box")):
@@ -217,9 +219,10 @@ def _parse_single_clause(
         clause_skills.append("hybrik_taiji")
 
     # Strip expressive-skill phrases before entity/intent matching so "再挥挥手" doesn't trigger bogus entity match
-    p_clean = re.sub(r"(挥挥手|挥手|打招呼|深蹲|蹲下|打拳|出拳|拳击|打一段太极|打太极|太极|wave|greet|squat|punch|taiji)", " ", p_low).strip()
+    p_clean = re.sub(r"(挥挥手|挥手|打招呼|庆祝一下|庆祝|欢呼|深蹲|蹲下|打拳|出拳|拳击|打一段太极|打太极|太极|wave|greet|celebrate|cheer|squat|punch|taiji)", " ", p_low).strip()
 
     is_carry = any(k in p_clean for k in ("搬到", "拿到", "放到", "移动到", "搬", "拿", "抓", "carry", "pick", "bring", "relocate"))
+    is_push = any(k in p_clean for k in ("推一下", "推开", "推动", "推走", "滑一下", "推", "push", "slide", "nudge")) and not is_carry
     is_touch = any(k in p_clean for k in ("摸", "触碰", "碰", "拍", "touch", "tap", "pat", "reach"))
     is_inspect = any(k in p_clean for k in ("看一看", "看看", "观察", "检查", "巡视", "查看", "inspect", "look at", "examine", "check"))
     is_rel_turn_l = any(k in p_clean for k in ("左转", "向左", "turn left"))
@@ -270,6 +273,12 @@ def _parse_single_clause(
             else:
                 actions.append({"action": "touch_in_situ", "entity": src_obj})
             cur_ent = src_obj
+    elif is_push:
+        tgt = resolve_scene_entity(scene, p_clean, prefer_kind="interactive", require_match=True) or cur_ent or resolve_scene_entity(scene, p_clean, prefer_kind="interactive")
+        if tgt is not None:
+            actions.append({"action": "explore_find", "entity": tgt, "query": p_clean})
+            actions.append({"action": "push_object", "entity": tgt, "push_dist_m": 0.16})
+            cur_ent = tgt
     elif is_touch:
         tgt = resolve_scene_entity(scene, p_clean, require_match=True) or cur_ent or resolve_scene_entity(scene, p_clean)
         if tgt is not None:

@@ -285,9 +285,12 @@ def sample_object_surface_cloud(
     if isinstance(mesh, trimesh.Scene):
         mesh = trimesh.util.concatenate(list(mesh.geometry.values()))
     # STL exported by universal_scene_compiler is centered at object centroid!
-    np.random.seed(42)
     mesh.vertices = mesh.vertices - mesh.bounding_box.centroid + np.asarray(obj_center, dtype=np.float64)
-    pts, face_idx = trimesh.sample.sample_surface(mesh, n_points)
+    try:
+        pts, face_idx = trimesh.sample.sample_surface(mesh, n_points, seed=42)
+    except TypeError:
+        np.random.seed(42)
+        pts, face_idx = trimesh.sample.sample_surface(mesh, n_points)
     nrms = mesh.face_normals[face_idx].copy()
     # Ensure outward normals relative to centroid
     c = np.asarray(obj_center, dtype=np.float64)
