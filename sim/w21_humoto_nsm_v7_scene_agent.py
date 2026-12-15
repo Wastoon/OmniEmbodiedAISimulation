@@ -199,15 +199,17 @@ class HumotoNSMv7SceneExecutor:
             "body_pos": [], "body_quat": [],
             "base_pos": [], "base_quat": [],
             "box_pos": [], "box_quat": [],
+            "all_dyn_pos": [], "all_dyn_quat": [],
             "phase_labels": [], "holding_flag": [], "finger_aperture_cm": [],
         }
 
     def save_traj_npz(self, out_path: str | Path) -> Path:
-        """Save recorded 25 Hz 41-DoF + 64-link trajectory compatible with SAPIEN PBR & LeRobot v2!"""
+        """Save recorded 25 Hz 41-DoF + 64-link + multi-object trajectory compatible with SAPIEN PBR & LeRobot v2!"""
         p = Path(out_path).expanduser().resolve()
         p.parent.mkdir(parents=True, exist_ok=True)
         body_names = [mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_BODY, bi) or f"body_{bi}" for bi in range(self.model.nbody)]
         dm = self.meta["detach_obj_meta"]
+        dyn_ids = list(self.dyn_objects.keys()) if self.dyn_objects else [str(dm["id"])]
         np.savez_compressed(
             str(p),
             qpos_41=np.asarray(self._traj_buf["qpos_41"], dtype=np.float32),
@@ -219,6 +221,9 @@ class HumotoNSMv7SceneExecutor:
             base_quat=np.asarray(self._traj_buf["base_quat"], dtype=np.float32),
             box_pos=np.asarray(self._traj_buf["box_pos"], dtype=np.float32),
             box_quat=np.asarray(self._traj_buf["box_quat"], dtype=np.float32),
+            all_dyn_ids=np.asarray(dyn_ids, dtype=object),
+            all_dyn_pos=np.asarray(self._traj_buf["all_dyn_pos"], dtype=np.float32),
+            all_dyn_quat=np.asarray(self._traj_buf["all_dyn_quat"], dtype=np.float32),
             phase_labels=np.asarray(self._traj_buf["phase_labels"], dtype=object),
             holding_flag=np.asarray(self._traj_buf["holding_flag"], dtype=np.int8),
             finger_aperture_cm=np.asarray(self._traj_buf["finger_aperture_cm"], dtype=np.float32),
@@ -577,6 +582,12 @@ class HumotoNSMv7SceneExecutor:
             self._traj_buf["base_quat"].append(self.data.qpos[3:7].astype(np.float32).copy())
             self._traj_buf["box_pos"].append(self.data.xpos[self.obj_bid].astype(np.float32).copy())
             self._traj_buf["box_quat"].append(self.data.xquat[self.obj_bid].astype(np.float32).copy())
+            if self.dyn_objects:
+                self._traj_buf["all_dyn_pos"].append(np.stack([self.data.xpos[int(d["bid"])].astype(np.float32) for d in self.dyn_objects.values()], axis=0))
+                self._traj_buf["all_dyn_quat"].append(np.stack([self.data.xquat[int(d["bid"])].astype(np.float32) for d in self.dyn_objects.values()], axis=0))
+            else:
+                self._traj_buf["all_dyn_pos"].append(self.data.xpos[self.obj_bid].astype(np.float32)[None, :].copy())
+                self._traj_buf["all_dyn_quat"].append(self.data.xquat[self.obj_bid].astype(np.float32)[None, :].copy())
             self._traj_buf["phase_labels"].append(str(self.current_phase))
             self._traj_buf["holding_flag"].append(1 if (has_payload and n_ho > 0) else 0)
             self._traj_buf["finger_aperture_cm"].append(float(ap_cm))
@@ -1097,8 +1108,8 @@ class HumotoNSMv7SceneExecutor:
         push_dir = np.array([float(push_vec_2d[0]), float(push_vec_2d[1]), 0.0], dtype=np.float64)
         hand_bid = self.l_hand_bid if use_left_hand else self.r_hand_bid
         palm_sid = self.l_palm_sid if use_left_hand else self.r_palm_sid
-        if float(live_om["z_min"]) >= 0.95:
-            # High bar/counter (>=0.95 m): horizontal forward-reaching hand orientation maximizes reach & keeps wrist above bar!
+        if float(op[2]) >= 0.95:
+            # High bar/counter or tall countertop prop (center_z >= 0.95 m): horizontal forward-reaching hand orientation maximizes reach & keeps wrist above tabletop!
             self.ik_data.qpos[:] = self.data.qpos[:]
             q_ref14 = np.array([-0.95, 0.22, -0.05, 0.25, 0.0, 0.0, 0.0, -0.95, -0.22, 0.05, 0.25, 0.0, 0.0, 0.0], dtype=np.float32)
             for k_j, qi in enumerate(self.q41_qpos_idx[15:29]):

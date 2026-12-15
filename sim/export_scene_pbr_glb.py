@@ -48,23 +48,35 @@ def _downscale_large_textures(max_dim: int = 1024) -> int:
 
 def main() -> None:
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
-    p = argparse.ArgumentParser(description="Export .blend scene to Zero-Ghost Metric PBR GLB for SAPIEN 3 Vulkan")
-    p.add_argument("--blend", required=True)
+    p = argparse.ArgumentParser(description="Export .blend or .usda scene to Zero-Ghost Metric PBR GLB for SAPIEN 3 Vulkan")
+    p.add_argument("--blend", default="", help="Path to .blend or .usda/.usd asset")
+    p.add_argument("--input", default="", help="Alias for --blend (.blend or .usda/.usd)")
     p.add_argument("--compiled_scene", required=True)
     p.add_argument("--out_dir", required=True)
     p.add_argument("--max_tex", type=int, default=512)
     args = p.parse_args(argv)
 
+    in_path = Path(args.input or args.blend).expanduser().resolve()
     out_dir = Path(args.out_dir).expanduser().resolve()
     (out_dir / "objects").mkdir(parents=True, exist_ok=True)
     compiled = json.loads((Path(args.compiled_scene) / "compiled_scene.json").read_text())
     floor_z_m = float(compiled.get("floor_z_original", 0.0))
 
-    bpy.ops.wm.open_mainfile(filepath=str(Path(args.blend).expanduser().resolve()))
-    scene = bpy.context.scene
-    unit_scale = float(getattr(scene.unit_settings, "scale_length", 1.0))
-    if not (1e-4 <= unit_scale <= 10.0):
+    ext = in_path.suffix.lower()
+    is_usd = ext in (".usda", ".usd", ".usdc")
+    if is_usd:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.wm.usd_import(filepath=str(in_path))
         unit_scale = 1.0
+    else:
+        bpy.ops.wm.open_mainfile(filepath=str(in_path))
+        unit_scale = float(getattr(bpy.context.scene.unit_settings, "scale_length", 1.0))
+        if not (1e-4 <= unit_scale <= 10.0):
+            unit_scale = 1.0
+
+    # Import exact actor grouping from universal_scene_compiler so .blend AND .usda actors match 100% (ZERO ghost!)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from universal_scene_compiler import _actor_group_key, _sanitize
 
     # Downscale giant 4K textures to 512px for fast V100 upload & crisp Vulkan PBR
     n_res = _downscale_large_textures(args.max_tex)
@@ -72,16 +84,18 @@ def main() -> None:
 
     # Identify all interactive object mesh names so they are EXCLUDED from static room GLB (ZERO ghost!)
     inter_objs = compiled.get("interactive_objects", [])
-    inter_name_to_meta = {o["blender_name"].lower(): o for o in inter_objs}
+    inter_name_to_meta = {str(o.get("blender_name", o["id"])).lower(): o for o in inter_objs}
+    inter_id_to_meta = {str(o["id"]).lower(): o for o in inter_objs}
 
     inter_bpy_objs: dict[str, list[bpy.types.Object]] = {}
     inter_bpy_set: set[int] = set()
     for o in bpy.data.objects:
         if o.type != "MESH" or o.hide_render:
             continue
-        nm_l = o.name.lower()
-        if nm_l in inter_name_to_meta:
-            oid = inter_name_to_meta[nm_l]["id"]
+        _, act = _actor_group_key(o, is_usd=is_usd, unit_scale=1.0)
+        matched = inter_name_to_meta.get(act.lower()) or inter_id_to_meta.get(_sanitize(act).lower()) or inter_name_to_meta.get(o.name.lower())
+        if matched is not None:
+            oid = matched["id"]
             inter_bpy_objs.setdefault(oid, []).append(o)
             inter_bpy_set.add(id(o))
 
@@ -102,12 +116,16 @@ def main() -> None:
         arr = np.asarray(pts, dtype=np.float64)
         ctr = 0.5 * (arr.min(axis=0) + arr.max(axis=0))
 
-        # Temporarily shift to origin for centered GLB export, then restore
-        saved_locs = [o.location.copy() for o in objs]
+        # Shift root/self cleanly to origin (respecting parent transforms for USD hierarchy!)
+        saved_mats = [o.matrix_world.copy() for o in objs]
         bpy.ops.object.select_all(action="DESELECT")
         for o in objs:
             o.hide_viewport = False
-            o.location = (o.location.x - ctr[0], o.location.y - ctr[1], o.location.z - ctr[2])
+            mw_new = o.matrix_world.copy()
+            mw_new.translation.x -= float(ctr[0])
+            mw_new.translation.y -= float(ctr[1])
+            mw_new.translation.z -= float(ctr[2])
+            o.matrix_world = mw_new
             o.select_set(True)
         bpy.context.view_layer.update()
 
@@ -122,8 +140,9 @@ def main() -> None:
             export_jpeg_quality=82,
             export_yup=False,  # Keep +Z up matching MuJoCo / SAPIEN world coords!
         )
-        for o, sl in zip(objs, saved_locs):
-            o.location = sl
+        for o, sm in zip(objs, saved_mats):
+            o.matrix_world = sm
+        bpy.context.view_layer.update()
         exported_objs.append({"id": oid, "glb": f"objects/{oid}.glb", "center_m": [round(float(v), 4) for v in ctr]})
 
     # 2. Export static room (ALL visible meshes EXCEPT interactive_objects -> ZERO ghost!)
@@ -149,7 +168,7 @@ def main() -> None:
     )
 
     manifest = {
-        "source_blend": Path(args.blend).name,
+        "source_blend": in_path.name,
         "unit_scale_applied": unit_scale,
         "floor_z_applied": floor_z_m,
         "static_glb": "scene_static_pbr.glb",

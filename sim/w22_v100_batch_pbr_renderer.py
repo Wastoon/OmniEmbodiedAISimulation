@@ -50,15 +50,17 @@ def main() -> None:
     compiled = json.loads((cdir / "compiled_scene.json").read_text())
     glb_man = json.loads((glb_dir / "pbr_glb_manifest.json").read_text())
 
-    # 1. Build SAPIEN 3 Vulkan PBR Scene ONCE!
+    # 1. Build SAPIEN 3 Vulkan PBR Scene ONCE with room-bounds-adaptive studio lighting!
     sapien.render.set_camera_shader_dir("default")
     scene = sapien.Scene()
     scene.set_timestep(1.0 / 50.0)
-    scene.set_ambient_light([0.52, 0.50, 0.48])
+    scene.set_ambient_light([0.55, 0.53, 0.51])
     scene.add_directional_light([0.35, -0.45, -0.82], [1.15, 1.12, 1.08], shadow=False)
-    scene.add_point_light([9.5, -4.2, 2.8], [6.5, 6.2, 5.6])
-    scene.add_point_light([9.5, 0.2, 2.8], [6.0, 5.8, 5.4])
-    scene.add_point_light([12.2, -3.5, 2.8], [6.0, 5.8, 5.4])
+    rb_xy = compiled.get("room_bounds_xy", {"min": [0.0, 0.0], "max": [6.0, 6.0]})
+    x0_r, y0_r = float(rb_xy["min"][0]), float(rb_xy["min"][1])
+    x1_r, y1_r = float(rb_xy["max"][0]), float(rb_xy["max"][1])
+    for fx, fy in ((0.30, 0.30), (0.70, 0.30), (0.30, 0.70), (0.70, 0.70)):
+        scene.add_point_light([x0_r + fx * (x1_r - x0_r), y0_r + fy * (y1_r - y0_r), 2.75], [5.8, 5.6, 5.2])
 
     sb = scene.create_actor_builder()
     sb.add_visual_from_file(str(glb_dir / glb_man["static_glb"]))
@@ -144,8 +146,20 @@ def main() -> None:
         body_quat = tr["body_quat"]
         box_pos = tr["box_pos"]
         box_quat = tr["box_quat"]
+        all_dyn_ids = [str(x) for x in tr["all_dyn_ids"]] if "all_dyn_ids" in tr else []
+        all_dyn_pos = tr["all_dyn_pos"] if "all_dyn_pos" in tr else None
+        all_dyn_quat = tr["all_dyn_quat"] if "all_dyn_quat" in tr else None
         target_id = str(tr["object_id"][0]) if "object_id" in tr else ""
         T_total = int(body_pos.shape[0])
+
+        # Hide any static sibling prop sitting on the exact relocated blind-test spot (e.g. Bottle395 on Prop170's bar spot)
+        active_dyn_set = set(all_dyn_ids) if all_dyn_ids else ({target_id} if target_id else set())
+        if target_id and target_id in inter_actors:
+            p0_t = box_pos[0].astype(np.float64)
+            for oid, ent in inter_actors.items():
+                if oid not in active_dyn_set:
+                    if float(np.linalg.norm(np.asarray(inter_rest_pose[oid].p, dtype=np.float64)[:2] - p0_t[:2])) < 0.18:
+                        ent.set_pose(sapien.Pose(p=np.array([0.0, 0.0, -50.0], dtype=np.float32)))
 
         # Mark target in segmentation palette
         seg_map = {str(k): dict(v, is_target=(v["entity_id"] == target_id)) for k, v in base_seg_map.items()}
@@ -161,7 +175,11 @@ def main() -> None:
             for bi, bn in enumerate(body_names):
                 if bn in g1_actors:
                     g1_actors[bn].set_pose(sapien.Pose(p=body_pos[fi, bi], q=body_quat[fi, bi]))
-            if target_id and target_id in inter_actors:
+            if all_dyn_pos is not None and len(all_dyn_ids) > 0:
+                for di_o, oid_d in enumerate(all_dyn_ids):
+                    if oid_d in inter_actors:
+                        inter_actors[oid_d].set_pose(sapien.Pose(p=all_dyn_pos[fi, di_o], q=all_dyn_quat[fi, di_o]))
+            elif target_id and target_id in inter_actors:
                 inter_actors[target_id].set_pose(sapien.Pose(p=box_pos[fi], q=box_quat[fi]))
 
             t_pos = body_pos[fi, torso_bi].astype(np.float64)
@@ -172,8 +190,19 @@ def main() -> None:
             R_c = R_t @ R_pitch_chest
 
             p_pos = body_pos[fi, pelvis_bi].astype(np.float64)
-            tp_pos = p_pos + np.array([-1.65, 1.55, 1.25])
-            tp_look = p_pos + np.array([0.15, 0.0, 0.12])
+            # Keep third-person camera INSIDE room bounds so walls never block the shot in tighter kitchens/studios!
+            cx_r, cy_r = 0.5 * (x0_r + x1_r), 0.5 * (y0_r + y1_r)
+            in_dx = 1.45 if p_pos[0] < cx_r else -1.45
+            in_dy = 1.45 if p_pos[1] < cy_r else -1.45
+            if "ai55" in cdir.name.lower():
+                tp_pos = p_pos + np.array([-1.65, 1.55, 1.25])
+            else:
+                tp_pos = np.array([
+                    np.clip(p_pos[0] + in_dx, x0_r + 0.45, x1_r - 0.45),
+                    np.clip(p_pos[1] + in_dy, y0_r + 0.45, y1_r - 0.45),
+                    p_pos[2] + 1.15,
+                ], dtype=np.float64)
+            tp_look = p_pos + np.array([0.10, 0.0, 0.14])
             tp_cam.set_pose(_lookat_sapien_pose(tp_pos, tp_look))
 
             hd = head_rig.capture(h_pos, R_h)
