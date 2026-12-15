@@ -1,0 +1,79 @@
+{
+  "architecture": "OmniNSMv7Actor (80D->15D, K=8 MoE, HUMOTO-70 140-Clip + CG Wrench-DR + Mirror Symmetry)",
+  "obs_dim": 80,
+  "act_dim": 15,
+  "num_experts": 8,
+  "actor_params": 980000,
+  "humoto_clips": 140,
+  "humoto_frames": 74302,
+  "onnx_size_mb": 3.744,
+  "onnx_parity_max_err": 2.384185791015625e-06,
+  "lr_mirror_symmetry_max_err": 6.88981,
+  "cpu_step_ms": 0.861,
+  "z_ankle_rest_m": 0.0384,
+  "total_sim_steps": 118947840,
+  "train_elapsed_s": 2484.6,
+  "v100_2048env_7s_deterministic_eval": {
+    "rew_mean": 11.7646,
+    "fell_rate": 0.0003,
+    "walk_vel_err": 0.167,
+    "walk_yaw_err": 0.296,
+    "stand_foot_lift_rate": 0.0917,
+    "stand_foot_vel_ms": 0.0223,
+    "stand_pelvis_drift_cm": 4.5016,
+    "walk_bob_vz": 0.0598,
+    "ep_fell_rate_7s": 0.1191
+  },
+  "moe_gate_matrix_5x8": [
+    [
+      0.1609,
+      0.1964,
+      0.067,
+      0.0156,
+      0.1472,
+      0.2191,
+      0.0076,
+      0.1862
+    ],
+    [
+      0.1936,
+      0.1641,
+      0.0536,
+      0.0044,
+      0.193,
+      0.1771,
+      0.0023,
+      0.2119
+    ],
+    [
+      0.1813,
+      0.1769,
+      0.0588,
+      0.0064,
+      0.1783,
+      0.1898,
+      0.0033,
+      0.2053
+    ],
+    [
+      0.0,
+      0.0001,
+      0.2226,
+      0.3808,
+      0.0002,
+      0.0002,
+      0.3961,
+      0.0001
+    ],
+    [
+      0.0,
+      0.0001,
+      0.2031,
+      0.3694,
+      0.0002,
+      0.0002,
+      0.427,
+      0.0001
+    ]
+  ]
+}

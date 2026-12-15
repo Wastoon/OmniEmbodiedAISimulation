@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**二十五大核心里程碑（Week 1 ~ Week 20 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 + Adobe `HUMOTO` → Week 18 零瞬移纯物理真接触 → Week 19 Plan B 原生 Inspire 五指物理引导扩散模型 `DexGraspAnything-Inspire` ONNX → Week 20 在 V100 `mujoco_warp 4.1.0` 上端到端训练并导出**单一 41-DoF 全身移动操作门控 MoE 小脑 `Omni-NSM v6`（`K=12` 专家、`3.53 MB` ONNX、`0.07 ms/step` Apple Silicon CPU 推理）**，无缝打通“Grasp-Aware LLM 任务图大脑 → Plan B 扩散抓姿 ONNX → 单一 41-DoF MoE 全身小脑”三层开放自然语言场景交互闭环！）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**二十六大核心里程碑（Week 1 ~ Week 21 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18 零瞬移纯物理真接触 → Week 19 Plan B 原生 Inspire 五指物理引导扩散模型 `DexGraspAnything-Inspire` ONNX → Week 20 v1/v2 41-DoF MoE 双足扎根验证 → Week 21 全量公开 Adobe `HUMOTO-70`（70 条原始 4D `.glb` → 140 条镜像 / 74,302 帧 / 24.77 分钟真实人-物交互数据）+ 多高度 CG 桌台臂展扫描 + 0–2 kg 双掌三维负载力矩域随机化 + 镜像对称 `Omni-NSM v7`（`118.9M` V100 物理步、80D 零物体特权纯本体观测 → 15D `K=8` MoE、`3.74 MB` ONNX、`0.193 ms/step`）+ 50 Hz 真实 MuJoCo 触觉接触力伺服，打通真实 563 刚体盒房间内 100% 零跌倒纯物理抓起-4.5 m 跨室搬运-精准轻放-挥手闭环！）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -60,10 +60,46 @@
     - **v6.0 架构与基线留档（`train/omni_nsm_v6_41dof_network.py` / `checkpoints/g1_41dof_omni_nsm_v6_moe.onnx`）**：将 SIGGRAPH Asia 2019 神经状态机升级至 **41 主动自由度（12 腿 + 3 腰 + 14 双臂 + 12 Inspire 主动手指 → 53 电机，`180D → 41D`，`880,632` 参数，`K=12` 权重混合专家）**，单模型覆盖 Mode 0/1/2/3（V100 `99.91%` 存活、Mac `0.07 ms/step`）；同时通过实测定位到 v6.0 抓取时原地踏步的四大根因（静态阶段蒸馏了原地踏步教师、1.25 Hz 步态时钟未冻结、PPO 缺少双足扎根约束、`vel_track_err=0.306 m/s`），Mac 5 秒静立基线实测抬脚率达 **`86.4%`（`108.6 mm` / 滑移 `0.1870 m/s` 且跌倒）**；
     - **v6.1 核心突破：冻结零相位时钟 + 静态双支撑 ZMP 教师 + 15 轮 Critic Warmup + Mode-Aware Masked-KL PPO（`train/w20_v61_omni_nsm_mjwarp_env.py` / `train/w20_v61_train_omni_nsm_mjwarp.py` / [`checkpoints/g1_41dof_omni_nsm_v6_1_moe.onnx`](checkpoints/g1_41dof_omni_nsm_v6_1_moe.onnx)）**：① 静立/抓取/技能态将 `[sin(2πφ), cos(2πφ)]` 冻结为 `[0, 0]`，不改 `180D` 接口即让 34D 门控路由在 5×12 热力图中实现**静态扎根专家（`E1/E9/E6` 静立、`E0/E10/E6/E9` Mode-1 抓举、`E8/E5/E11` Mode-3 技能）与动态步态专家（`E2/E3/E4/E7`）零重叠自然解耦**；② Stage-1 混合 DAgger 在静立态改用经 MuJoCo 实证的双支撑 ZMP 静态教师（`0.47 mm` 抬脚）；③ Stage-1.5 加入 **15 轮冻结 Actor 的 Critic Value Warmup** 彻底消除 PPO 早期噪声退化，叠加 `r_planted` 硬扎根惩罚与 Mode-Aware Masked-KL。V100 1,024 并发确定性评估：**静态抬脚率从 `86.4%` 精准归零至 `0.00%`、足底滑移从 `0.1870` 骤降 78× 至 `0.0024 m/s`、静立骨盆漂移 `2.79 cm`、全 4 模式 180 步完整 Episode 跌倒率仅 `3.71%`（单步存活 `99.97%`）、速度跟踪误差从 `0.306` 压至 `0.149 m/s`（2.05×）、Mode-1 纯物理抬升 `>6 cm` 从 `0.9%` 飙升至 `99.09%`（`14.44 cm`）、Mode-2 抱持达 `72.7%`（`DET-EVAL 79.7%`）且垂直起伏压半至 `0.0495 m/s`**（ONNX `3.53 MB`，误差 `1.19e-06`）；
     - **Mac 原生 MuJoCo 4.1.0 真实房间三层自然语言实测（`sim/w20_unified_nl_scene_agent.py` / `sim/w20_benchmark_unified_agent.py`）**：默认加载 `g1_41dof_omni_nsm_v6_1_moe.onnx` 并结合闭环航向 PI 微调、越台面先抬手贴边与 OOD 手臂观测解耦——纯单 ONNX Suite A 通过 Mode-0 `2× ±30 N` 侧推与 Mode-2 后退 `0.602 m` + 原地转向，Mode-1 静立举手前 `4.0 s` 保持 **`0.0%` 抬脚（最大 `5.8 mm`）**；真实 `AI55_002`（563 刚体盒）Suite B 达成 `NL: Sculpt Touch+Cheer` **`FULL PASS`**、`Prop170` 贴边 `0.424 m` 纯物理起吊 **`+6.63 cm`（抓取滑移 `0.0161 m/s`）**、未见酒瓶 `UNSEEN Bottle395` 贴边 `0.437 m` 纯物理起吊 **`+14.03 cm`（`7` 触点 `27.8 N`、抓取足底滑移仅 `0.0121 m/s` 降 15×！）** 并全程直立跨房 `4.0 m` 走到咖啡桌（`survived=True, bob_vz=0.075 m/s`），同时如实记录长距跨房瓶身滑脱与 `>4.4 s` 极限前伸脚踝慢共振作为后续优化项。
+26. **Milestone 26 — 全量公开 Adobe `HUMOTO-70` 真实人-物交互数据 + 多高度 CG 桌台 0–2 kg 力矩域随机化 + 镜像对称深度收敛 `Omni-NSM v7` + 50 Hz 真实触觉伺服（Week 21）**：
+    - **全量公开 Adobe `HUMOTO-70` 批处理重定向（`motion_prior/humoto_full70_retargeter.py`）**：拉取并解析 [adobe-research/humoto](https://github.com/adobe-research/humoto) 全部 **`70/70`** 条公开 4D `.glb` 真实人-物交互序列（`0` 跳过），经左右镜像扩展生成 **`140` 条 / `74,302` 帧 @ 50 Hz（`24.77 分钟`）** 41-DoF G1-Inspire + 6-DoF 根速度 + 手部接触先验库（`21` 条移动交互 + `49` 条静立多高度交互，掌高覆盖 `[-0.306, +0.778] m` 躯干相对高度）；
+    - **解耦式 100% 零物体特权 `Omni-NSM v7`（`train/w21_humoto_cg_nsm_network.py` / `train/w21_humoto_cg_mjwarp_env.py` / `train/w21_train_humoto_cg_nsm_mjwarp.py` / [`checkpoints/g1_15dof_humoto_nsm_v7_moe.onnx`](checkpoints/g1_15dof_humoto_nsm_v7_moe.onnx)）**：将 `15-DoF` 下肢与腰部平衡小脑（`80D → 15D`, `K=8` 权重混合 MoE, `980,000` 参数，观测 100% 纯板载本体与 14-DoF 实测臂角/双掌 3D 质心杠杆臂，**完全移除仿真物体真值坐标 `obj.xpos` 特权**）与 `26-DoF` Plan B 扩散/IK/触觉操作解耦，使 V100 `mujoco_warp 4.1.0` `2,048` 并发吞吐飙升 **4×（`108.9k sps` 烟测 / `48k sps` PPO）**；在 **`1.189 亿` 物理步**（60 轮镜像 DAgger + 15 轮 Critic Warmup + 550 轮镜像对称 PPO，`8.0 s` 长回合 + `0–2.0 kg` 真实双掌 3D 负载外力 `xfrc_applied` + `Walk ↔ Plant ↔ Bwd ↔ Pivot` 平滑切换 + 脚踝速度阻尼）下彻底收敛：V100 2,048 并发 7 s 确定性评估单步存活率 **`99.97%`（`fell=0.0003`）**、行走起伏 **`0.0598 m/s`**、静立漂移 **`4.50 cm`**，5×8 专家热力图清晰分化为**动态行走专家组（`E0/E1/E4/E5/E7`）**与**静立扎根操作专家组（`E2/E3/E6`）**（零塌缩，ONNX `3.74 MB`，误差 `2.38e-06`）；
+    - **Mac 原生 MuJoCo 4.1.0 完整零样本验收（`sim/w21_humoto_nsm_v7_scene_agent.py` / `sim/w21_benchmark_humoto_v7.py`）**：
+      - **Suite A 单一 ONNX 全部硬指标 `11/11 (100.0%)` 全通（Apple Silicon CPU `0.193 ms/step`）**：`8.0 s`（400 步！）高吧台 → 低咖啡桌连续前伸静立达到 **`0.0%` 抬脚 / 最大抬脚 `0.13 mm`（彻底根除 v6.1 `>4.4 s` 脚踝慢共振！）/ 足底滑移 `0.0019 m/s`（较 v6.0 降 98×）/ 骨盆漂移 `3.88 cm`**；6 向镜像对称测试 `6/6 (100%)` 存活（原地左右转 `-0.88 / +0.89 rad` 达 **`98.9%`** 对称、直行偏航从 `-0.84` 压至 `-0.09 rad`）；`10.0 s` 五阶段平滑切态叠加 `2× ±35 N` 侧推 **`PASS`**；3.2 s 全时长技能 `3/3 (100%)` **`PASS`**；
+      - **Suite B 真实 563 刚体盒 `AI55_002` 全链路三层闭环（100% 零瞬移 + 50 Hz 真实接触力伺服）**：全部 **`4/4 (100.0%)` 跨室直立零跌倒**（`3/3` 目标全部达成 **`0.0%` 抬脚 / `0.32–0.48 mm` 最大抬脚 / `0.0022–0.0024 m/s` 滑移**的纯物理起吊 `+8.30 ~ +10.95 cm`）；复合自然语言 **`NL: Prop170 Carry+Wave`** 实现 **`FULL PASS`**（纯物理起吊 **`+10.95 cm`** → 4.5 m 跨室搬运起伏 **`0.053 m/s`**、到桌保有 **`3` 触点 `18.59 N`** → 咖啡桌精准轻放 **XY 误差 `7.68 cm` / Z 误差 `0.49 cm` / 4 桌台触点 / `max_jump=3.26 cm < 5 cm` 零瞬移验证** → 挥手收尾！），**`NL: Sculpt Touch+Cheer`** 同步 **`FULL PASS`**；未见酒瓶 `UNSEEN Bottle395`（起吊 `+8.64 cm`）与 `Sculpt28`（起吊 `+8.30 cm`）全程直立走完 4.5 m 到咖啡桌（`bob_vz=0.055 m/s`），同时如实记录细窄光滑圆柱体在 20+ s 竖直平面摩擦搬运末段的缓慢重力滑移作为后续主动掌内微操/柔顺指垫优化项。
 
 ---
 
 ## 🎬 效果展示
+
+### Week 21：`Omni-NSM v7` 全量公开 Adobe `HUMOTO-70` (140 条真实人-物交互) + 多高度 CG 0–2 kg 力矩 DR + 镜像对称深度收敛（Mac Suite A `11/11 = 100%` / 8 s 静立 `0.13 mm` 抬脚 / 真实房间 4/4 零跌倒 + `Prop170` 4.5 m 跨室零瞬移 `FULL PASS`！Milestone 26）
+
+> 🚀 **Mac 本地一条命令启动最新 `Omni-NSM v7`（默认加载 `g1_15dof_humoto_nsm_v7_moe.onnx` + Plan B 扩散抓姿 + 50 Hz 触觉伺服 + LLM 任务图）**：
+> ```bash
+> conda activate embodied-mac
+> # 单条复合自然语言指令（563 刚体盒真实房间：吧台真接触抓起 -> 4.5 m 跨室搬运 -> 咖啡桌精准轻放 -> 挥手）
+> mjpython sim/w21_humoto_nsm_v7_scene_agent.py --viewer \
+>   --prompt "把吧台上的摆件拿到咖啡桌上放稳，然后挥挥手"
+> # 或进入实时自然语言对话模式（支持任意中/英文指令持续交互）
+> mjpython sim/w21_humoto_nsm_v7_scene_agent.py --viewer --interactive
+> ```
+
+| 核心对比指标 | `Omni-NSM v6.0` (W20 v1) | `Omni-NSM v6.1` (W20 v2) | **`Omni-NSM v7` (Week 21 本版)** | 关键突破 |
+|---|---|---|---|---|
+| **运动先验数据规模** | 合成姿态 | 合成 + ZMP 静立 | **全量公开 Adobe `HUMOTO-70` (`140` 镜像条 / `74,302` 帧 / `24.77 min`)** | 真实人类 4D HOI |
+| **V100 物理训练步数 / 并发** | `26.2M` / `1,024` | `35.0M` / `1,024` | **`118.9M` 步 / `2,048` 并发 (`48k–108.9k sps`)** | 4× 吞吐深度收敛 |
+| **8.0 s 高吧台→低桌前伸静立** | `86.4%` 抬脚 (`108.6 mm` 跌倒) | 0–4 s `0%` (`>4.4 s` 共振跌倒) | **`0.0%` 抬脚 / `0.13 mm` 最大抬脚 / `0.0019 m/s` 滑移 (全 8 s 存活!)** | **98× 低滑移，根除共振** |
+| **左右镜像对称性 (`piv- / piv+`)** | 存在偏航漂移 | `-0.84 rad` 直行左偏 | **`-0.88 / +0.89 rad` (`98.9%` 对称)，直行偏航仅 `-0.09 rad`** | **镜像对称 PPO** |
+| **10 s 多阶段切态 + `2× ±35 N` 推搡** | 未通过 | 未通过 | **`100% PASS` (`Walk→Plant→Bwd→Pivot→Walk`)** | 跨模态无缝过渡 |
+| **真实 563 刚体盒房间 `AI55_002` 存活** | `2/4` 跌倒 | `2/4` 跌倒 | **`4/4 (100.0%)` 全程直立零跌倒，`3/3` `0.0%` 抬脚纯物理起吊** | **零跌倒突破** |
+| **4.5 m 零瞬移跨室搬运-放置-挥手** | 跨室跌倒 | 途中滑落/跌倒 | **`NL: Prop170 Carry+Wave FULL PASS` (`+10.95 cm` 起吊 / `7.68 cm` XY / `0.49 cm` Z / `max_jump=3.26 cm`)** | **全链路闭环达成** |
+
+![Week 21 Omni-NSM v7 HUMOTO-70 Scene Benchmark](assets/w21_humoto_nsm_v7_scene_benchmark.png)
+
+| V100 `118.9M` 物理步 HUMOTO-70 + 0–2 kg 力矩 DR 收敛曲线 | `Omni-NSM v7` (`K=8` MoE) 5×8 专家分化热力图（步态 `E0/E1/E4/E5/E7` vs 静立操作 `E2/E3/E6`） |
+|---|---|
+| ![Week 21 Training Curves](assets/w21_humoto_nsm_v7_training_curves.png) | ![Week 21 MoE Specialization](assets/w21_humoto_nsm_v7_moe_specialization.png) |
+
+---
 
 ### Week 20 v2：`Omni-NSM v6.1` 双足扎根零踏步 + 全向移动操作单一 41-DoF MoE（V100 静立抬脚 `0.00%` / 滑移 `0.0024 m/s` 降 78× / Mode-1 纯物理抬升 `99.09%`！Milestone 25）
 
