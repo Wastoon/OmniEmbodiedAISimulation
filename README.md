@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**二十七大核心里程碑（Week 1 ~ Week 22 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18 零瞬移纯物理真接触 → Week 19 Plan B 原生 Inspire 五指物理引导扩散模型 `DexGraspAnything-Inspire` ONNX → Week 20 v1/v2 41-DoF MoE 双足扎根验证 → Week 21 全量公开 Adobe `HUMOTO-70` 镜像对称 `Omni-NSM v7` → Week 22 路线 1 盲测未见酒瓶 `UNSEEN Bottle395` 4.5 m 纯物理直立送达 (`2.87 cm XY / 0.51 cm Z`) + 新桌面推滑原语 `push_object` (`19.09 cm`) + 跨三场景零改代码验收 + 路线 2 100% 零特权 SAPIEN 3 PBR 160° 鱼眼 4/4 目标 3D 锁定与闭环执行 + 路线 3 规模化多 Episode LeRobot v2 / Parquet (`3` 条全通 / `3,631` 帧 @ 25 Hz / `90` PBR 多模态关键帧 / `516` 零特权检测 / `90/90` 零幻觉双语标注) 与一键 Rerun `.rrd` 交互回放！）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**二十八大核心里程碑（Week 1 ~ Week 23 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18 零瞬移纯物理真接触 → Week 19 Plan B 原生 Inspire 五指物理引导扩散模型 `DexGraspAnything-Inspire` ONNX → Week 20 v1/v2 41-DoF MoE 双足扎根验证 → Week 21 全量公开 Adobe `HUMOTO-70` 镜像对称 `Omni-NSM v7` → Week 22 路线 1/2/3 三路线闭环 + 单窗口多物体切换 → Week 23 彻底修复三套静态房间 MuJoCo STL 破面与法线翻转 + 全三场景 × 多条自然语言 LeRobot v2 / `6` 个交互 Rerun `.rrd` (`8,485` 帧 @ 25 Hz / `216` V100 SAPIEN 3 PBR 关键帧 / `1,291` 零特权 VLM 检测) + 三场景 4 宫格多模态 PBR 高清展示视频！）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -75,10 +75,64 @@
     - **路线 3 — 规模化多 Episode LeRobot v2 / Parquet + 高吞吐 V100 批渲染 + 一键 Rerun `.rrd`（`sim/w22_v100_batch_pbr_renderer.py` / `sim/w22_build_scaled_lerobot_rerun_dataset.py` / [`docs/lerobot_v2_w22_omninsmv7/`](docs/lerobot_v2_w22_omninsmv7/)）**：
       - 在 `HumotoNSMv7SceneExecutor` 中集成原生 **25 Hz 41-DoF + 64 连杆轨迹录制器（`--save_traj_npz`）**，录制 3 条多样化 100% 全通真接触轨迹（`ep000000_prop170` 搬运+挥手 `1,571` 帧、`ep000001_bottle395` 未见酒瓶搬运 `1,518` 帧、`ep000002_prop170_push` 推滑+挥手 `542` 帧 = 共 **`3,631` 帧 @ 25 Hz**）；
       - V100 `w22_v100_batch_pbr_renderer.py` 仅载入一次 480 MB PBR 场景（`0.8 s` 构建 + `80 s` 首次着色器编译），即以 **`10.5 s / Episode`（提速 8.6×）** 批量渲染全部 **`90` 个 3 视角（`third_person` + `head_fisheye 160°` + `chest_fisheye 160°`）多模态关键帧（RGB / Depth / Normal / Optical Flow / Instance Seg）**，并产出 **`516` 个零特权 2D/3D PBR 检测（`SigLIP mean=0.688 / max=1.000`）** 与 **`90/90` 零空间幻觉双语几何校验 Caption**，完整落盘至 [`docs/lerobot_v2_w22_omninsmv7/`](docs/lerobot_v2_w22_omninsmv7/)（含 3 条 Parquet + 全部 JSONL 标注 + **3 个开箱即用交互式 Rerun `.rrd`**）！
+28. **Milestone 28 — 三套静态房间 MuJoCo 网格破面彻底修复（拓扑保真 `DECIMATE COLLAPSE` + 负行列式镜像法线翻转修正）+ 全三场景 × 多条自然语言 LeRobot v2 / 6 个交互 Rerun `.rrd` & 4 宫格 PBR 高清视频（Week 23）**：
+    - **根治 MuJoCo 静态房间严重破面（`sim/universal_scene_compiler.py` `--rebuild_visual_stls_only`）**：定位并根除旧导出器按等间隔步长抽删三角面（`np.linspace` 直接丢面致墙体/吧台碎成蜂窝）及负行列式镜像物体（`det < 0`）背面剔除两大根因；全面重构为 **Blender 拓扑保真 `DECIMATE (COLLAPSE)` + 表面积加权按物体整件分配面数（严格满足 MuJoCo 单 STL `≤ 200,000` 面硬限，绝不跨面跳删）+ 镜像法线绕序修正（修正 `AI043` 18 件与 `Studio` 2 件镜像家具）+ 高空吊灯剔除 + 建筑棚拍布光**，一次性重建并入库全部三套水密无破面静态房间 STL（`ai55_002_lounge_v2` `250k` 面、`ai043_kitchen_v2` `159k` 面、`usd_3fo4_studio_v2` `214k` 面，同机位前后对比见 [`assets/w23_mujoco_mesh_fix_before_after.png`](assets/w23_mujoco_mesh_fix_before_after.png)）！
+    - **全三场景 × 6 条多自然语言零瞬移多模态数据集 + 6 个 Rerun `.rrd` + 3 套 Week-17 同款 4 宫格 PBR 视频（`sim/w23_record_multiscene_episodes.py` / `sim/w23_v100_batch_vlm_grounding.py` / `sim/w23_build_multiscene_lerobot_rerun.py`）**：将 `AI55_002`（酒廊）、`AI043_001`（北欧厨房）、`3FO4K5IX34GN`（OpenUSD 游乐厅）全部三套真实资产导出零残影公制 PBR `.glb` 部署至 V100 SAPIEN 3 Vulkan PBR，对每套场景录制 **2 条不同多自然语言指令（共 `6/6 = 100%` 全通 / `8,485` 帧 @ 25 Hz / `339.4 s` / `216` 个 3 视角 PBR 多模态关键帧 / `1,291` 个零特权 `GroundingDINO+SigLIP` 开放词表 2D/3D 检测，厨房 `SigLIP` 均值高达 `0.807`！）**，完整交付至 [`docs/lerobot_v2_w23_multiscene/`](docs/lerobot_v2_w23_multiscene/)（含 6 条 Parquet + 全部 JSONL + **6 个支持全房多物体同步运动的 Rerun `.rrd`**），并合成 **3 套 1280×820 4 宫格多模态 PBR 高清展示视频（`.mp4` + `.gif`）**！
 
 ---
 
 ## 🎬 效果展示
+
+### Week 23：全三场景 MuJoCo 水密网格破面修复 + 3 场景 × 6 条自然语言 LeRobot v2 / Rerun `.rrd` & 4 宫格多模态 PBR 高清视频库（Milestone 28）
+
+> 🚀 **Mac 本地一键回放全部 3 套场景 × 6 个交互 Rerun `.rrd` & 零破面实时 3D 交互**：
+> ```bash
+> conda activate embodied-mac
+> # 1) 一键在 Rerun 中交互式回放全部 3 套真实 3D 场景的 6 条多自然语言多模态数据（3视角 PBR 160°鱼眼 + Depth/Normal/Flow/Seg + 41-DoF骨架 + 多物体实时3D盒 + 零特权VLM 2D/3D + 3D Scene Graph + 双语标注）
+> rerun docs/lerobot_v2_w23_multiscene/w23_ep00_ai55_multi_obj_chain.rrd       # [AI55_002酒廊] 4轮单窗口连续切换：推摆件→推28号雕塑庆祝→摸29号雕塑挥手→搬摆件4.5m到咖啡桌
+> rerun docs/lerobot_v2_w23_multiscene/w23_ep01_ai55_unseen_bottle395.rrd      # [AI55_002酒廊] 盲测未见酒瓶 4.5m 纯物理直立搬运放稳 + 挥手
+> rerun docs/lerobot_v2_w23_multiscene/w23_ep02_ai043_paperbag_push.rrd        # [AI043厨房] 大理石台面原位牛皮纸袋纯物理推滑 (+27.2cm) + 挥手
+> rerun docs/lerobot_v2_w23_multiscene/w23_ep03_ai043_bowl_touch_cheer.rrd     # [AI043厨房] 绕行全部8把餐椅 → 原位白碗触摸 + 庆祝
+> rerun docs/lerobot_v2_w23_multiscene/w23_ep04_studio_box32_toy_chain.rrd     # [OpenUSD游乐厅] 多物体连续切换：推32号纸箱 (+10.3cm) → 摸玩具 + 挥手
+> rerun docs/lerobot_v2_w23_multiscene/w23_ep05_studio_horse_toy24_chain.rrd   # [OpenUSD游乐厅] 绕兔耳椅找大树旁摇木马摸+庆祝 → 切书架摸24号玩具 + 挥手
+>
+> # 2) 本地零破面水密静态房间实时 3D 自然语言交互（三套房间全部已入库固定水密 STL，开箱即用！）
+> mjpython sim/w21_humoto_nsm_v7_scene_agent.py --viewer --interactive --compiled_scene assets_compiled/ai55_002_lounge_v2
+> mjpython sim/w21_humoto_nsm_v7_scene_agent.py --viewer --interactive --compiled_scene assets_compiled/ai043_kitchen_v2
+> mjpython sim/w21_humoto_nsm_v7_scene_agent.py --viewer --interactive --compiled_scene assets_compiled/usd_3fo4_studio_v2
+> ```
+
+#### 1. 三套静态房间 MuJoCo 网格破面彻底修复（同机位 Before vs After）
+![Week 23 MuJoCo Static-Scene Watertight Mesh Fix Before vs After](assets/w23_mujoco_mesh_fix_before_after.png)
+
+#### 2. 全三场景 × 6 条自然语言多模态 PBR 数据集总览（`6/6 = 100%` 零瞬移全通）
+
+| 场景资产 | Episode & 自然语言指令 | 25 Hz 帧数 / 时长 | 纯物理量化审计（零瞬移） | 零特权 VLM 检测 / `SigLIP` | Rerun `.rrd` & 4 宫格 PBR 视频 |
+|---|---|---|---|---|---|
+| **AI55_002 酒廊** (`.blend`) | `ep00`: 4 轮连续切换（推摆件 → 推 28 号雕塑庆祝 → 摸 29 号雕塑挥手 → 搬摆件 4.5 m 到咖啡桌挥手） | `2,928` 帧 (`117.1 s`) | `lift=+8.7cm`, `push=29.6cm`, `jump=3.06cm`, `0.0%` 抬脚 | `201` dets (`0.544`) | [`ep00.rrd`](docs/lerobot_v2_w23_multiscene/w23_ep00_ai55_multi_obj_chain.rrd) (`6.69 MB`) |
+| **AI55_002 酒廊** (`.blend`) | `ep01`: 把吧台上的未见酒瓶搬到咖啡桌上直立放稳，然后挥挥手 | `1,600` 帧 (`64.0 s`) | `lift=+8.6cm`, `jump=3.13cm`, `0.0%` 抬脚 (`0.59 mm`) | `207` dets (`0.589`) | [`ep01.rrd`](docs/lerobot_v2_w23_multiscene/w23_ep01_ai55_unseen_bottle395.rrd) (`2.31 MB`) · [🎬 **AI55 HD MP4**](assets/w23_ai55_multiscene_showcase.mp4) |
+| **AI043_001 厨房** (`.blend`) | `ep02`: 把台面上的牛皮纸袋推一下，然后挥挥手 | `723` 帧 (`28.9 s`) | `push=27.2cm`, `still_on_table=True`, `jump=0.96cm` | `222` dets (**`0.716`**) | [`ep02.rrd`](docs/lerobot_v2_w23_multiscene/w23_ep02_ai043_paperbag_push.rrd) (`3.35 MB`) |
+| **AI043_001 厨房** (`.blend`) | `ep03`: 避开所有餐椅，走到白碗旁边摸一下，再庆祝一下 | `784` 帧 (`31.4 s`) | `8` 餐椅零碰绕行, `jump=0.01cm`, `100%` 直立 | `221` dets (**`0.807`**) | [`ep03.rrd`](docs/lerobot_v2_w23_multiscene/w23_ep03_ai043_bowl_touch_cheer.rrd) (`1.16 MB`) · [🎬 **AI043 HD MP4**](assets/w23_ai043_kitchen_showcase.mp4) |
+| **3FO4K5IX34GN 游乐厅** (`.usda`) | `ep04`: 把 32 号纸箱推一下 → 走到玩具旁边摸一下，再挥挥手 | `1,250` 帧 (`50.0 s`) | `push=10.3cm`, `9` 实时物体, `jump=0.59cm` | `218` dets (`0.491`) | [`ep04.rrd`](docs/lerobot_v2_w23_multiscene/w23_ep04_studio_box32_toy_chain.rrd) (`2.24 MB`) |
+| **3FO4K5IX34GN 游乐厅** (`.usda`) | `ep05`: 避开兔耳椅找大树旁摇木马摸+庆祝 → 走到书架摸 24 号玩具再挥手 | `1,200` 帧 (`48.0 s`) | 跨室多物体零碰切换, `jump=0.00cm`, `100%` 直立 | `222` dets (`0.505`) | [`ep05.rrd`](docs/lerobot_v2_w23_multiscene/w23_ep05_studio_horse_toy24_chain.rrd) (`2.23 MB`) · [🎬 **Studio HD MP4**](assets/w23_usd_studio_showcase.mp4) |
+
+#### 3. 三套场景 Week-17 同款 1280×820 4 宫格多模态 PBR 高清展示视频（三视角 PBR + 160° 鱼眼零特权 VLM + Depth / Normal / Flow / Seg + 零幻觉双语标注）
+
+![Week 23 3-Scene Multimodal PBR Hero Strip](assets/w23_multiscene_pbr_hero_strip.png)
+
+- **Scene 1 — `AI55_002` Wine Lounge（4 轮连续多物体切换 + 未见酒瓶 4.5 m 直立搬运）** · [🎬 下载高清 MP4 (`7.61 MB`)](assets/w23_ai55_multiscene_showcase.mp4)
+
+![Week 23 AI55_002 Lounge 4-Panel Multimodal PBR Showcase](assets/w23_ai55_multiscene_showcase.gif)
+
+- **Scene 2 — `AI043_001` Nordic Kitchen（大理石台面牛皮纸袋纯物理推滑 `27.2 cm` + 绕 8 把餐椅摸白碗庆祝）** · [🎬 下载高清 MP4 (`6.33 MB`)](assets/w23_ai043_kitchen_showcase.mp4)
+
+![Week 23 AI043_001 Kitchen 4-Panel Multimodal PBR Showcase](assets/w23_ai043_kitchen_showcase.gif)
+
+- **Scene 3 — `3FO4K5IX34GN` OpenUSD Studio（32 号纸箱推滑 + 绕兔耳椅寻大树旁摇木马 + 书架 24 号玩具多轮切换）** · [🎬 下载高清 MP4 (`5.18 MB`)](assets/w23_usd_studio_showcase.mp4)
+
+![Week 23 3FO4K5IX34GN Studio 4-Panel Multimodal PBR Showcase](assets/w23_usd_studio_showcase.gif)
+
+---
 
 ### Week 22：全栈三路线闭环 — 盲测未见酒瓶 4.5 m 纯物理直立送达 + `push_object` 新原语 + 100% 零特权 PBR 160° 鱼眼视觉 3D 闭环 + 规模化多 Episode LeRobot v2 / Parquet & 一键 Rerun `.rrd`（Milestone 27）
 
