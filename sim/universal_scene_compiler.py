@@ -111,15 +111,26 @@ def _export_group_stl(
     center_origin: bool = False,
     floor_z: float = 0.0,
     unit_scale: float = 1.0,
+    total_tri_budget: int | None = None,
+    double_side_thin_walls: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, int]:
-    """Ultra-fast pure-NumPy Binary STL exporter (handles 2M+ USD/Blender triangles in < 1s without DECIMATE hang!)."""
+    """Watertight topology-preserving Binary STL exporter (Blender DECIMATE COLLAPSE + winding fix!).
+
+    Fixes the two root causes of MuJoCo static-room mesh breakage ("破面"):
+      1. NEVER randomly/stride-drops triangles (`tris[np.linspace(...)]`) which previously tore
+         Swiss-cheese holes through walls, bar counters, tables, and chairs! Instead uses Blender's
+         topology-preserving `DECIMATE (COLLAPSE)` modifier with surface-area-weighted per-object budgets.
+      2. Detects negative-determinant mirrored transforms (`det(M[:3,:3]) < 0`) and flips triangle
+         winding `(v1, v2) -> (v2, v1)` so mirrored chairs/tables/doors NEVER render inside-out!
+    """
     import struct
 
     mn, mx = _world_bbox(objs, unit_scale=unit_scale)
     center = 0.5 * (mn + mx)
     depsgraph = bpy.context.evaluated_depsgraph_get()
 
-    tri_chunks: list[np.ndarray] = []
+    # Pass 1: inspect every mesh object's triangle count & world surface area to allocate smart budgets
+    obj_infos: list[tuple[bpy.types.Object, int, float, np.ndarray, float, float]] = []
     for o in objs:
         if o.type != "MESH" or o.hide_render:
             continue
@@ -131,40 +142,140 @@ def _export_group_stl(
             continue
         me.calc_loop_triangles()
         n_t = len(me.loop_triangles)
+        bpy.data.meshes.remove(me)
         if n_t == 0:
+            continue
+        om, ox = _world_bbox([o], unit_scale=unit_scale)
+        sz = np.maximum(ox - om, 1e-4)
+        surf_area = float(2.0 * (sz[0] * sz[1] + sz[1] * sz[2] + sz[0] * sz[2]))
+        mn_z_rel = float(om[2] - floor_z)
+        mx_z_rel = float(ox[2] - floor_z)
+        # Skip ceiling slabs & high hanging chandeliers (>2.45 m) in room visual cutaways so MuJoCo viewer stays unobstructed!
+        if (not center_origin) and mn_z_rel > 2.45:
+            continue
+        obj_infos.append((o, n_t, surf_area, sz, mn_z_rel, mx_z_rel))
+
+    if not obj_infos:
+        return mn, mx, 0
+
+    if total_tri_budget is None:
+        total_tri_budget = 8000 if center_origin else 110000
+
+    # Allocate per-object triangle budgets weighted by sqrt(surface_area) so big walls/tables/sofas stay crisp
+    # while dense micro-decor meshes decimate cleanly without stealing budget!
+    weights = np.array([max(0.05, math.sqrt(info[2])) for info in obj_infos], dtype=np.float64)
+    raw_tris = np.array([info[1] for info in obj_infos], dtype=np.int64)
+    total_raw = int(raw_tris.sum())
+
+    if total_raw <= total_tri_budget:
+        budgets = raw_tris.tolist()
+    else:
+        # Water-filling allocation: small meshes (< fair share) keep 100% lossless triangles,
+        # leftover budget goes to larger meshes via topology-preserving DECIMATE!
+        budgets = [0] * len(obj_infos)
+        rem_budget = float(total_tri_budget)
+        rem_idx = list(range(len(obj_infos)))
+        while rem_idx and rem_budget > 0:
+            w_sum = float(sum(weights[i] for i in rem_idx))
+            settled = []
+            for i in rem_idx:
+                share = max(20.0, rem_budget * (weights[i] / max(1e-9, w_sum)))
+                if raw_tris[i] <= share:
+                    budgets[i] = int(raw_tris[i])
+                    rem_budget -= float(raw_tris[i])
+                    settled.append(i)
+            if not settled:
+                for i in rem_idx:
+                    budgets[i] = max(20, int(round(rem_budget * (weights[i] / max(1e-9, w_sum)))))
+                break
+            rem_idx = [i for i in rem_idx if i not in settled]
+
+    tri_chunks: list[np.ndarray] = []
+    n_decimated = 0
+    n_flipped = 0
+    for (o, n_t, _sa, sz, _mnz, _mxz), budget in zip(obj_infos, budgets):
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        eo = o.evaluated_get(depsgraph)
+        me = bpy.data.meshes.new_from_object(eo, depsgraph=depsgraph)
+        if len(me.vertices) == 0:
             bpy.data.meshes.remove(me)
             continue
+        me.calc_loop_triangles()
+        cur_nt = len(me.loop_triangles)
+        if cur_nt == 0:
+            bpy.data.meshes.remove(me)
+            continue
+
+        # Topology-preserving Blender DECIMATE (COLLAPSE) ONLY when object exceeds its budget!
+        if cur_nt > budget and cur_nt > 40:
+            ratio = float(np.clip(float(budget) / float(cur_nt), 0.002, 0.98))
+            tmp_obj = bpy.data.objects.new("__tmp_decimate__", me)
+            bpy.context.scene.collection.objects.link(tmp_obj)
+            mod = tmp_obj.modifiers.new(name="Decimate", type="DECIMATE")
+            mod.decimate_type = "COLLAPSE"
+            mod.ratio = ratio
+            mod.use_collapse_triangulate = True
+            bpy.context.view_layer.update()
+            dg2 = bpy.context.evaluated_depsgraph_get()
+            me_dec = bpy.data.meshes.new_from_object(tmp_obj.evaluated_get(dg2), depsgraph=dg2)
+            bpy.context.scene.collection.objects.unlink(tmp_obj)
+            bpy.data.objects.remove(tmp_obj)
+            bpy.data.meshes.remove(me)
+            me = me_dec
+            me.calc_loop_triangles()
+            n_decimated += 1
+
+        n_v = len(me.vertices)
+        n_tri_out = len(me.loop_triangles)
+        if n_v == 0 or n_tri_out == 0:
+            bpy.data.meshes.remove(me)
+            continue
+
         coords = np.empty(n_v * 3, dtype=np.float64)
         me.vertices.foreach_get("co", coords)
         verts = coords.reshape(-1, 3)
         mw = np.asarray(o.matrix_world, dtype=np.float64)
+        det = float(np.linalg.det(mw[:3, :3]))
         vw = (verts @ mw[:3, :3].T + mw[:3, 3]) * unit_scale
         if center_origin:
             vw -= center
         elif abs(floor_z) > 1e-4:
             vw[:, 2] -= floor_z
 
-        t_idx = np.empty(n_t * 3, dtype=np.int32)
+        t_idx = np.empty(n_tri_out * 3, dtype=np.int32)
         me.loop_triangles.foreach_get("vertices", t_idx)
         tris = vw[t_idx.reshape(-1, 3)].astype(np.float32)
-        # Per-object cap so a single 200k-tri toy doesn't crowd out walls/furniture
-        per_cap = 6000 if center_origin else 4500
-        if len(tris) > per_cap:
-            idx = np.linspace(0, len(tris) - 1, per_cap, dtype=np.int32)
-            tris = tris[idx]
+
+        # Fix inside-out mirrored transforms (det < 0 flips triangle winding!)
+        if det < 0.0:
+            tris = tris[:, [0, 2, 1], :]
+            n_flipped += 1
+
+        # Optional double-siding for paper-thin architectural walls/panels so camera orbiting never clips walls
+        if double_side_thin_walls and (not center_origin) and float(min(sz)) < 0.04 and float(max(sz)) > 0.50 and len(tris) <= 400:
+            tris = np.concatenate([tris, tris[:, [0, 2, 1], :]], axis=0)
+
         tri_chunks.append(tris)
         bpy.data.meshes.remove(me)
 
     if not tri_chunks:
         return mn, mx, 0
 
+    # Enforce MuJoCo's strict 200,000-face-per-STL limit cleanly by prioritizing largest-area solid objects
+    # (NEVER random/stride triangle dropping within an object — every included object stays 100% watertight!).
+    MAX_MUJOCO_STL_TRIS = 185000
+    if sum(len(c) for c in tri_chunks) > MAX_MUJOCO_STL_TRIS:
+        # Pair each chunk with its object surface area and keep the largest visual furniture/architecture whole!
+        paired = sorted(zip(tri_chunks, [info[2] for info in obj_infos[:len(tri_chunks)]]), key=lambda x: x[1], reverse=True)
+        kept, acc = [], 0
+        for ch, _sa in paired:
+            if acc + len(ch) <= MAX_MUJOCO_STL_TRIS:
+                kept.append(ch)
+                acc += len(ch)
+        tri_chunks = kept
     all_tris = np.concatenate(tri_chunks, axis=0)
-    max_tris = 6000 if center_origin else 85000
-    if len(all_tris) > max_tris:
-        idx = np.linspace(0, len(all_tris) - 1, max_tris, dtype=np.int32)
-        all_tris = all_tris[idx]
 
-    # Compute face normals and filter degenerate zero-area triangles
+    # Compute face normals and filter degenerate zero-area triangles (ZERO random triangle dropping!)
     v0, v1, v2 = all_tris[:, 0], all_tris[:, 1], all_tris[:, 2]
     normals = np.cross(v1 - v0, v2 - v0)
     nlen = np.linalg.norm(normals, axis=1)
@@ -191,9 +302,14 @@ def _export_group_stl(
     buf["v1"] = all_tris[:, 1]
     buf["v2"] = all_tris[:, 2]
     with open(out_stl, "wb") as f:
-        f.write(b"UniversalSceneCompiler_v2_FastBinarySTL".ljust(80, b" "))
+        f.write(b"UniversalSceneCompiler_v3_WatertightSTL".ljust(80, b" "))
         f.write(struct.pack("<I", n_out))
         f.write(buf.tobytes())
+    print(
+        f"  [WatertightSTL] {out_stl.name}: {total_raw:,} -> {n_out:,} tris ({out_stl.stat().st_size/1e6:.2f} MB) | "
+        f"decimated_objs={n_decimated}/{len(obj_infos)} flipped_mirrors={n_flipped}",
+        flush=True,
+    )
     return mn, mx, int(n_out)
 
 
@@ -576,6 +692,7 @@ def main() -> None:
     p.add_argument("--esdf_res", type=float, default=0.05)
     p.add_argument("--max_interactive", type=int, default=20)
     p.add_argument("--skip_existing_stls", action="store_true")
+    p.add_argument("--rebuild_visual_stls_only", action="store_true", help="Re-export watertight room_shell/room_furniture/objects STLs matching existing compiled_scene.json without touching ESDF!")
     args = p.parse_args(argv)
 
     in_path = Path(args.input).expanduser().resolve()
@@ -607,6 +724,57 @@ def main() -> None:
             continue
         k = _actor_group_key(o, is_usd=is_usd, unit_scale=unit_scale)
         groups.setdefault(k, []).append(o)
+
+    if args.rebuild_visual_stls_only and (out_dir / "compiled_scene.json").exists():
+        compiled_prev = json.loads((out_dir / "compiled_scene.json").read_text())
+        floor_z = float(compiled_prev.get("floor_z_original", 0.0))
+        inter_list = compiled_prev.get("interactive_objects", [])
+        inter_act_names = {str(o.get("blender_name", o["id"])).lower(): o for o in inter_list}
+        inter_ids_set = {str(o["id"]).lower(): o for o in inter_list}
+        FLOOR_SKIP_CATS = {"Floor", "Ceiling", "Carpet", "Downlights", "Chandelier", "DecorativePendant"}
+        ARCH_CATS = FLOOR_SKIP_CATS | {"Wall", "WallDesign", "Door", "Window", "WallStickers", "DecorativePainting"}
+
+        inter_bpy_ids: set[int] = set()
+        arch_objs: list[bpy.types.Object] = []
+        furn_objs: list[bpy.types.Object] = []
+        inter_grouped: dict[str, list[bpy.types.Object]] = {}
+
+        for (cat, act), objs in groups.items():
+            act_l = act.lower()
+            san_l = _sanitize(act).lower()
+            matched_o = inter_act_names.get(act_l) or inter_ids_set.get(san_l)
+            if matched_o is not None:
+                inter_grouped.setdefault(matched_o["id"], []).extend(objs)
+                for o in objs:
+                    inter_bpy_ids.add(id(o))
+                continue
+            mn, mx = _world_bbox(objs, unit_scale=unit_scale)
+            mn_z = float(mn[2] - floor_z)
+            if cat in ARCH_CATS or mn_z > 2.0:
+                if cat not in {"Ceiling", "Downlights", "Chandelier", "DecorativePendant"} and mn_z <= 2.45:
+                    arch_objs.extend(objs)
+            else:
+                furn_objs.extend(objs)
+
+        for om in inter_list:
+            oid = om["id"]
+            olist = inter_grouped.get(oid, [])
+            if olist:
+                _, _, nt = _export_group_stl(olist, out_dir / om["stl"], center_origin=True, floor_z=floor_z, unit_scale=unit_scale, total_tri_budget=6000)
+                om["triangles"] = nt
+
+        _, _, arch_tris = _export_group_stl(arch_objs, out_dir / "room_shell.stl", center_origin=False, floor_z=floor_z, unit_scale=unit_scale, total_tri_budget=55000, double_side_thin_walls=True)
+        _, _, furn_tris = _export_group_stl(furn_objs, out_dir / "room_furniture.stl", center_origin=False, floor_z=floor_z, unit_scale=unit_scale, total_tri_budget=115000, double_side_thin_walls=False)
+        compiled_prev["visual_meshes"] = {
+            "room_shell": "room_shell.stl" if arch_tris > 0 else None,
+            "room_furniture": "room_furniture.stl" if furn_tris > 0 else None,
+            "arch_triangles": arch_tris,
+            "furniture_triangles": furn_tris,
+            "mesh_exporter": "v3_watertight_decimate_collapse",
+        }
+        (out_dir / "compiled_scene.json").write_text(json.dumps(compiled_prev, indent=2, ensure_ascii=False))
+        print(f"=== REBUILT WATERTIGHT STLs for '{scene_name}': arch={arch_tris:,} | furn={furn_tris:,} | objs={len(inter_grouped)} ===", flush=True)
+        return
 
     # 2. Auto-detect true floor height `floor_z` & room XY envelope
     floor_candidates = []
@@ -843,13 +1011,13 @@ def main() -> None:
         if all(id(o) not in selected_bpy_ids for o in objs):
             furn_vis_meshes.extend(objs)
 
-    # 7. Export lightweight visual STLs for MuJoCo rendering (full architecture + static furniture only!)
+    # 7. Export watertight visual STLs for MuJoCo rendering (full architecture + static furniture only!)
     arch_tris = 0
     furn_tris = 0
     if arch_meshes and not (args.skip_existing_stls and (out_dir / "room_shell.stl").exists()):
-        _, _, arch_tris = _export_group_stl(arch_meshes, out_dir / "room_shell.stl", center_origin=False, floor_z=floor_z, unit_scale=unit_scale)
+        _, _, arch_tris = _export_group_stl(arch_meshes, out_dir / "room_shell.stl", center_origin=False, floor_z=floor_z, unit_scale=unit_scale, total_tri_budget=55000, double_side_thin_walls=True)
     if furn_vis_meshes and not (args.skip_existing_stls and (out_dir / "room_furniture.stl").exists()):
-        _, _, furn_tris = _export_group_stl(furn_vis_meshes, out_dir / "room_furniture.stl", center_origin=False, floor_z=floor_z, unit_scale=unit_scale)
+        _, _, furn_tris = _export_group_stl(furn_vis_meshes, out_dir / "room_furniture.stl", center_origin=False, floor_z=floor_z, unit_scale=unit_scale, total_tri_budget=115000, double_side_thin_walls=False)
 
     compiled = {
         "schema_version": "universal_scene_v2_fullmesh",

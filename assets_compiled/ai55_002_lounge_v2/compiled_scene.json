@@ -29,8 +29,9 @@
   "visual_meshes": {
     "room_shell": "room_shell.stl",
     "room_furniture": "room_furniture.stl",
-    "arch_triangles": 84776,
-    "furniture_triangles": 84999
+    "arch_triangles": 65380,
+    "furniture_triangles": 184999,
+    "mesh_exporter": "v3_watertight_decimate_collapse"
   },
   "spawn_candidates": [
     [
@@ -13490,7 +13491,7 @@
         "reach_dist_m": 1.194
       },
       "stl": "objects/ai55_002_glasses_113.stl",
-      "triangles": 6000
+      "triangles": 5998
     },
     {
       "id": "ai55_002_prop_167",

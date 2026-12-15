@@ -28,8 +28,9 @@
   "visual_meshes": {
     "room_shell": "room_shell.stl",
     "room_furniture": "room_furniture.stl",
-    "arch_triangles": 22354,
-    "furniture_triangles": 385643
+    "arch_triangles": 4104,
+    "furniture_triangles": 154655,
+    "mesh_exporter": "v3_watertight_decimate_collapse"
   },
   "spawn_candidates": [
     [
@@ -6741,7 +6742,7 @@
         "reach_dist_m": 0.633
       },
       "stl": "objects/am134_38_paper_bag_001.stl",
-      "triangles": 11999
+      "triangles": 5999
     },
     {
       "id": "am134_14_bowl_01_001",
@@ -6789,7 +6790,7 @@
         "reach_dist_m": 1.024
       },
       "stl": "objects/am134_14_bowl_01_001.stl",
-      "triangles": 6480
+      "triangles": 6000
     },
     {
       "id": "am134_14_container_001",
@@ -6837,7 +6838,7 @@
         "reach_dist_m": 0.987
       },
       "stl": "objects/am134_14_container_001.stl",
-      "triangles": 6160
+      "triangles": 6000
     },
     {
       "id": "am134_14_bowl_02_001",
@@ -6885,7 +6886,7 @@
         "reach_dist_m": 1.234
       },
       "stl": "objects/am134_14_bowl_02_001.stl",
-      "triangles": 8470
+      "triangles": 6000
     },
     {
       "id": "am134_05_moka_coffee_pot_02_metal_001",
@@ -6933,7 +6934,7 @@
         "reach_dist_m": 1.165
       },
       "stl": "objects/am134_05_moka_coffee_pot_02_metal_001.stl",
-      "triangles": 8421
+      "triangles": 5996
     },
     {
       "id": "am134_05_moka_coffee_pot_03_metal_001",
@@ -6981,7 +6982,7 @@
         "reach_dist_m": 0.972
       },
       "stl": "objects/am134_05_moka_coffee_pot_03_metal_001.stl",
-      "triangles": 8421
+      "triangles": 5996
     },
     {
       "id": "am134_14_honey_jar",
@@ -7029,7 +7030,7 @@
         "reach_dist_m": 0.952
       },
       "stl": "objects/am134_14_honey_jar.stl",
-      "triangles": 12000
+      "triangles": 6000
     },
     {
       "id": "am134_14_honey_jar_001",
@@ -7077,7 +7078,7 @@
         "reach_dist_m": 0.95
       },
       "stl": "objects/am134_14_honey_jar_001.stl",
-      "triangles": 6544
+      "triangles": 6000
     },
     {
       "id": "am134_17_jar_03_001",
@@ -7125,7 +7126,7 @@
         "reach_dist_m": 1.148
       },
       "stl": "objects/am134_17_jar_03_001.stl",
-      "triangles": 8808
+      "triangles": 6000
     },
     {
       "id": "am139_016_obj_006",
@@ -7269,7 +7270,7 @@
         "reach_dist_m": 0.851
       },
       "stl": "objects/am139_016_obj_003.stl",
-      "triangles": 12000
+      "triangles": 6000
     },
     {
       "id": "ai43_001_018",
@@ -7317,7 +7318,7 @@
         "reach_dist_m": 1.192
       },
       "stl": "objects/ai43_001_018.stl",
-      "triangles": 11470
+      "triangles": 6000
     },
     {
       "id": "am134_21_books_08",
@@ -7365,7 +7366,7 @@
         "reach_dist_m": 0.725
       },
       "stl": "objects/am134_21_books_08.stl",
-      "triangles": 11996
+      "triangles": 5999
     },
     {
       "id": "am134_21_books_13",
@@ -7413,7 +7414,7 @@
         "reach_dist_m": 0.62
       },
       "stl": "objects/am134_21_books_13.stl",
-      "triangles": 11996
+      "triangles": 6000
     },
     {
       "id": "am134_21_books_00",
@@ -7461,7 +7462,7 @@
         "reach_dist_m": 0.724
       },
       "stl": "objects/am134_21_books_00.stl",
-      "triangles": 11996
+      "triangles": 5999
     },
     {
       "id": "am134_21_books_11",
@@ -7509,7 +7510,7 @@
         "reach_dist_m": 0.607
       },
       "stl": "objects/am134_21_books_11.stl",
-      "triangles": 11996
+      "triangles": 5999
     },
     {
       "id": "am134_37_basket_03",
@@ -7557,7 +7558,7 @@
         "reach_dist_m": 0.578
       },
       "stl": "objects/am134_37_basket_03.stl",
-      "triangles": 19854
+      "triangles": 8800
     }
   ]
 }

@@ -28,8 +28,9 @@
   "visual_meshes": {
     "room_shell": "room_shell.stl",
     "room_furniture": "room_furniture.stl",
-    "arch_triangles": 83196,
-    "furniture_triangles": 84986
+    "arch_triangles": 69712,
+    "furniture_triangles": 144512,
+    "mesh_exporter": "v3_watertight_decimate_collapse"
   },
   "spawn_candidates": [
     [
@@ -12090,7 +12091,7 @@
         "reach_dist_m": 0.593
       },
       "stl": "objects/toy_actor_0024_002.stl",
-      "triangles": 5989
+      "triangles": 10455
     },
     {
       "id": "toy_actor_0025_002",
@@ -12138,7 +12139,7 @@
         "reach_dist_m": 0.983
       },
       "stl": "objects/toy_actor_0025_002.stl",
-      "triangles": 6000
+      "triangles": 5999
     },
     {
       "id": "toy_actor_0002_011",
@@ -12186,7 +12187,7 @@
         "reach_dist_m": 0.692
       },
       "stl": "objects/toy_actor_0002_011.stl",
-      "triangles": 6000
+      "triangles": 5999
     },
     {
       "id": "toy_actor_0012_002",
@@ -12330,7 +12331,7 @@
         "reach_dist_m": 0.582
       },
       "stl": "objects/toy_actor_0013_001.stl",
-      "triangles": 5948
+      "triangles": 5889
     },
     {
       "id": "box_actor_0032_001",

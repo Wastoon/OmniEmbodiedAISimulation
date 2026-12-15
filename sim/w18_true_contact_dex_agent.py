@@ -86,6 +86,12 @@ def build_true_contact_inspire_room_scene(
     spec.option.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
     spec.option.iterations = 60
     spec.option.ls_iterations = 30
+    # Crisp architectural studio lighting + wider offscreen framebuffer for clean interactive & offline views
+    spec.visual.global_.offwidth = max(int(spec.visual.global_.offwidth), 1280)
+    spec.visual.global_.offheight = max(int(spec.visual.global_.offheight), 720)
+    spec.visual.headlight.ambient = [0.42, 0.42, 0.42]
+    spec.visual.headlight.diffuse = [0.72, 0.70, 0.68]
+    spec.visual.headlight.specular = [0.18, 0.18, 0.18]
     wb = spec.worldbody
 
     fl = wb.add_geom()
@@ -93,14 +99,14 @@ def build_true_contact_inspire_room_scene(
     fl.type = mujoco.mjtGeom.mjGEOM_PLANE
     fl.size = [30.0, 30.0, 0.1]
     fl.pos = [0.0, 0.0, 0.0]
-    fl.rgba = [0.84, 0.85, 0.87, 1.0]
+    fl.rgba = [0.80, 0.78, 0.74, 1.0]
     fl.contype = 1
     fl.conaffinity = 15
 
-    # Visual static room meshes (furniture excludes interactive objects -> zero ghost!)
+    # Visual static room meshes (watertight DECIMATE topology; furniture excludes interactive objects -> zero ghost!)
     for mname, fname, rgba in [
-        ("room_shell_mesh", "room_shell.stl", [0.86, 0.87, 0.89, 1.0]),
-        ("room_furniture_mesh", "room_furniture.stl", [0.64, 0.56, 0.48, 1.0]),
+        ("room_shell_mesh", "room_shell.stl", [0.90, 0.89, 0.86, 1.0]),
+        ("room_furniture_mesh", "room_furniture.stl", [0.68, 0.56, 0.45, 1.0]),
     ]:
         p = cdir / fname
         if p.exists():
