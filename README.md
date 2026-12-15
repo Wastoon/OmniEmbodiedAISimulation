@@ -89,13 +89,15 @@
 > rerun docs/lerobot_v2_w22_omninsmv7/w22_ep000000_prop170.rrd       # 吧台摆件 4.5 m 搬运 + 挥手
 > rerun docs/lerobot_v2_w22_omninsmv7/w22_ep000001_bottle395.rrd     # 盲测未见酒瓶 4.5 m 搬运 + 直立轻放 (2.87 cm XY!)
 > rerun docs/lerobot_v2_w22_omninsmv7/w22_ep000002_prop170_push.rrd  # 新增纯物理桌面推滑 (19.09 cm) + 挥手
-> # 2) 实时 MuJoCo 3D 自然语言交互（支持搬运、桌面推滑、触摸、挥手、庆祝，并可通过 --save_traj_npz 导出 25 Hz 轨迹）
+> # 2) 实时 MuJoCo 3D 自然语言交互（单窗口不重启！自动加载全房可达多物体独立 freejoint，支持任意切换搬/推/摸/挥手/庆祝，内置 list / reset / quit 指令）
+> mjpython sim/w21_humoto_nsm_v7_scene_agent.py --viewer --interactive                                      # AI55_002 客厅（3 个实时可动吧台物体 + 4 张桌台）
+> mjpython sim/w21_humoto_nsm_v7_scene_agent.py --viewer --interactive --compiled_scene assets_compiled/usd_3fo4_studio_v2  # 游乐厅（9 个实时可动纸箱/玩具/书本）
 > mjpython sim/w21_humoto_nsm_v7_scene_agent.py --viewer --prompt "把吧台上的摆件推一下，然后挥挥手"
-> mjpython sim/w21_humoto_nsm_v7_scene_agent.py --viewer --interactive
 > ```
 
 | 路线 & 里程碑维度 | 核心实测结果（100% 真物理零瞬移 / 零特权） | 产物路径 |
 |---|---|---|
+| **路线 1：单窗口不重启多物体实时切换** | `--interactive` 自动实例化全房所有无重叠可达物体为独立 `freejoint` + 实时位姿追踪 + 编号/语义切换（`list`/`reset`）：**`AI55_002`（3 物体，0 重启连续 4 轮：推摆件 `21.69 cm` → 切 28 号雕塑推 `29.59 cm` 并庆祝 → 切 29 号雕塑触摸挥手 → 切回新位置摆件抓起 `+8.69 cm` 跨房 4.5 m 送达咖啡桌 `1.34 cm XY` 误差）`4/4 = 100%`**；**`usd_3fo4_studio_v2`（9 实时物体，静置漂移 `0.1 cm`）`2/2 = 100%`** | `sim/w21_humoto_nsm_v7_scene_agent.py`, `sim/w22_test_multi_object_interactive.py` |
 | **路线 1：盲测未见酒瓶 `UNSEEN Bottle395`** | **4.5 m 跨室纯物理直立送达 `FULL PASS`**：起吊 `+8.59 cm`、`0.0%` 抬脚 (`0.59 mm`)、到桌 `25.43 N`、**XY 误差 `2.87 cm` / Z 误差 `0.51 cm` / 4 桌台触点 / `max_jump=3.13 cm`** | `sim/w21_humoto_nsm_v7_scene_agent.py` |
 | **路线 1：新增 `push_object` + 跨三场景** | 吧台纯物理推滑 **`19.09 cm`**（留台零掉落、`max_jump=1.80 cm`、挥手全通）；零改代码跨场景 `AI043` 厨房（115 刚体盒）& `3FO4` USD 游乐厅（459 刚体盒）**`2/2 = 100%` 通关** | `sim/w22_record_episodes_and_cross_scene.py` |
 | **路线 2：零特权 PBR 160° 鱼眼 3D 定位** | V100 SAPIEN 3 PBR 8 视角 + `GroundingDINO-tiny + SigLIP + Z-band Depth` **4/4 目标 3D 锁定**（`Sculpt28` `4.9 cm`/`1.00`, `Bottle395` `12.2 cm`/`0.99`, `Prop170` `27.6 cm`/`0.90`, `CoffeeTable top_z` **`0.14 cm`**/`1.00`）+ 闭环送达 | `assets/w22_zero_oracle_pbr_vision_grounding.png` |

@@ -73,6 +73,8 @@ class HumotoNSMv7SceneExecutor:
         viewer_speed: float = 1.0,
         viewer_follow: bool = True,
         record_traj: bool = False,
+        extra_detach_objs: list[dict[str, Any]] | None = None,
+        all_surfaces_support: bool = False,
     ) -> None:
         self.g1_xml = Path(g1_inspire_xml).resolve()
         self.compiled_dir = Path(compiled_dir).resolve()
@@ -83,9 +85,14 @@ class HumotoNSMv7SceneExecutor:
         self.esdf_map = ESDFMap(self.compiled_dir)
 
         self.model, self.data, self.meta = build_true_contact_inspire_room_scene(
-            self.g1_xml, self.compiled_dir, spawn_xy, spawn_yaw, detach_obj_meta=detach_obj_meta, dest_surface=dest_surface
+            self.g1_xml, self.compiled_dir, spawn_xy, spawn_yaw,
+            detach_obj_meta=detach_obj_meta, dest_surface=dest_surface,
+            extra_detach_objs=extra_detach_objs, all_surfaces_support=all_surfaces_support,
         )
         self.ik_data = mujoco.MjData(self.model)
+        self.dyn_objects: dict[str, dict[str, Any]] = self.meta.get("dyn_objects", {})
+        self.active_obj_id: str = str(detach_obj_meta["id"])
+        self.last_entity: dict[str, Any] | None = None
 
         self.nsm_sess = ort.InferenceSession(str(nsm_v7_onnx), providers=["CPUExecutionProvider"])
         self.nsm_in = self.nsm_sess.get_inputs()[0].name
@@ -142,10 +149,11 @@ class HumotoNSMv7SceneExecutor:
             if (mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, gid) or "").startswith(("L_", "R_"))
         }
         self.obj_geom_ids = set(self.meta["obj_geom_ids"])
-        # Elastomer fingertip/palm contact pads (uniform Shore-40A silicone friction, pure physics, ZERO teleport!)
-        for gid in self.hand_geom_ids | self.obj_geom_ids:
+        self.all_dyn_geom_ids = set(self.meta.get("all_dyn_geom_ids", self.obj_geom_ids))
+        # Elastomer fingertip/palm contact pads (uniform Shore-40A silicone friction on ALL live freejoint objects!)
+        for gid in self.hand_geom_ids | self.all_dyn_geom_ids:
             gn = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, gid) or ""
-            if gid in self.obj_geom_ids or gn.endswith(("_palm_col", "_pad_col", "_tip_col")):
+            if gid in self.all_dyn_geom_ids or gn.endswith(("_palm_col", "_pad_col", "_tip_col")):
                 self.model.geom_friction[gid] = [3.0, 0.12, 0.012]
                 self.model.geom_solref[gid] = [0.012, 1.35]
                 self.model.geom_solimp[gid] = [0.95, 0.995, 0.001, 0.5, 2.0]
@@ -227,6 +235,72 @@ class HumotoNSMv7SceneExecutor:
         self.stand_foot_vel_log = []
         self.stand_max_foot_lift_mm = 0.0
 
+    def bind_active_object(self, obj_id: str) -> dict[str, Any] | None:
+        """Dynamically bind active tactile/grasp/push tracking to any live freejoint object (ZERO restart!)."""
+        oid = str(obj_id)
+        if oid not in self.dyn_objects:
+            return None
+        dyn = self.dyn_objects[oid]
+        self.active_obj_id = oid
+        self.obj_bid = int(dyn["bid"])
+        self.obj_geom_ids = set(dyn["geom_ids"])
+        self.meta["obj_bid"] = self.obj_bid
+        self.meta["obj_qadr"] = int(dyn["qadr"])
+        self.meta["obj_geom_ids"] = set(dyn["geom_ids"])
+        self.meta["detach_obj_meta"] = dyn["meta"]
+        self.prev_obj_pos = self.data.xpos[self.obj_bid].copy()
+        return dyn
+
+    def get_live_object_meta(self, obj_meta: dict[str, Any]) -> dict[str, Any]:
+        """Return a copy of obj_meta updated with its LIVE current MuJoCo freejoint world pose!"""
+        om = dict(obj_meta)
+        oid = str(om.get("id", ""))
+        if oid in self.dyn_objects:
+            bid = int(self.dyn_objects[oid]["bid"])
+            live_c = self.data.xpos[bid].astype(np.float64).copy()
+            sz = np.asarray(om["size_m"], dtype=np.float64)
+            om["center"] = [float(live_c[0]), float(live_c[1]), float(live_c[2])]
+            om["z_min"] = float(live_c[2] - 0.5 * sz[2])
+            om["z_max"] = float(live_c[2] + 0.5 * sz[2])
+        return om
+
+    def get_live_object_positions(self) -> dict[str, list[float]]:
+        """Return live world XYZ positions of all dynamic freejoint objects in the room."""
+        return {
+            oid: [round(float(v), 3) for v in self.data.xpos[int(d["bid"])]]
+            for oid, d in self.dyn_objects.items()
+        }
+
+    def reset_robot_only(self, spawn_xy: np.ndarray, spawn_yaw: float) -> None:
+        """Recover robot at spawn while preserving all already-moved dynamic objects' current positions!"""
+        saved_objs = {
+            oid: self.data.qpos[int(d["qadr"]) : int(d["qadr"]) + 7].copy()
+            for oid, d in self.dyn_objects.items()
+        }
+        mujoco.mj_resetData(self.model, self.data)
+        self.data.qpos[0:3] = [float(spawn_xy[0]), float(spawn_xy[1]), 0.775]
+        self.data.qpos[3:7] = yaw_to_quat_np(float(spawn_yaw))
+        for i, qi in enumerate(self.q41_qpos_idx):
+            self.data.qpos[qi] = float(Q_STANCE_12_NP[i] if i < 12 else self.default_41[i])
+        for m_j, (drv_j, mult) in gu.INSPIRE_12_MIMIC_MAP.items():
+            self.data.qpos[self.meta["jname_to_qpos"][m_j]] = self.data.qpos[self.meta["jname_to_qpos"][drv_j]] * mult
+        for oid, d in self.dyn_objects.items():
+            oq = int(d["qadr"])
+            self.data.qpos[oq : oq + 7] = saved_objs[oid]
+        self.data.qvel[:] = 0.0
+        self.phase = 0.0
+        self.last_act15[:] = 0.0
+        self.vel_cmd_filt[:] = 0.0
+        self.cur_arm_tgt = self.default_41[15:29].copy()
+        self.cur_fin_tgt = OPEN_FINGERS_12_NP.copy()
+        mujoco.mj_forward(self.model, self.data)
+        self.prev_obj_pos = self.data.xpos[self.obj_bid].copy()
+        for _ in range(20):
+            self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True)
+        self.fell = False
+        self.max_obj_step_jump_cm = 0.0
+        self.prev_obj_pos = self.data.xpos[self.obj_bid].copy()
+
     def reset_at_spawn(self, spawn_xy: np.ndarray, spawn_yaw: float) -> None:
         mujoco.mj_resetData(self.model, self.data)
         self.data.qpos[0:3] = [float(spawn_xy[0]), float(spawn_xy[1]), 0.775]
@@ -241,10 +315,17 @@ class HumotoNSMv7SceneExecutor:
         self.vel_cmd_filt[:] = 0.0
         self.cur_arm_tgt = self.default_41[15:29].copy()
         self.cur_fin_tgt = OPEN_FINGERS_12_NP.copy()
-        oq = self.meta["obj_qadr"]
-        dm = self.meta["detach_obj_meta"]
-        self.data.qpos[oq : oq + 3] = [float(dm["center"][0]), float(dm["center"][1]), float(dm["z_min"]) + 0.5 * float(dm["size_m"][2]) + 0.001]
-        self.data.qpos[oq + 3 : oq + 7] = [1.0, 0.0, 0.0, 0.0]
+        if self.dyn_objects:
+            for d in self.dyn_objects.values():
+                oq = int(d["qadr"])
+                dm = d["meta"]
+                self.data.qpos[oq : oq + 3] = [float(dm["center"][0]), float(dm["center"][1]), float(dm["z_min"]) + 0.5 * float(dm["size_m"][2]) + 0.001]
+                self.data.qpos[oq + 3 : oq + 7] = [1.0, 0.0, 0.0, 0.0]
+        else:
+            oq = self.meta["obj_qadr"]
+            dm = self.meta["detach_obj_meta"]
+            self.data.qpos[oq : oq + 3] = [float(dm["center"][0]), float(dm["center"][1]), float(dm["z_min"]) + 0.5 * float(dm["size_m"][2]) + 0.001]
+            self.data.qpos[oq + 3 : oq + 7] = [1.0, 0.0, 0.0, 0.0]
         mujoco.mj_forward(self.model, self.data)
         self.prev_obj_pos = self.data.xpos[self.obj_bid].copy()
         for _ in range(20):
@@ -631,8 +712,14 @@ class HumotoNSMv7SceneExecutor:
         hand: str = "right",
     ) -> dict[str, Any]:
         """Full 100% Zero-Teleport True-Contact Pick -> Tactile Re-Squeeze Carry -> Compliant Place!"""
-        obj_c = np.asarray(obj_meta["center"], dtype=np.float32)
-        obj_z_min = float(obj_meta["z_min"])
+        oid = str(obj_meta["id"])
+        if self.dyn_objects and oid not in self.dyn_objects:
+            return {"succeeded": False, "failure_code": "OBJECT_NOT_DYNAMIC", "reason": f"'{oid}' is not a live freejoint object"}
+        if oid in self.dyn_objects:
+            self.bind_active_object(oid)
+        live_om = self.get_live_object_meta(obj_meta)
+        obj_c = np.asarray(live_om["center"], dtype=np.float32)
+        obj_z_min = float(live_om["z_min"])
         dock_info = compute_table_edge_dock(self.esdf_map, obj_c, prefer_from_xy=self.data.qpos[0:2])
         if not dock_info["reachable_for_true_contact"]:
             return {"succeeded": False, "failure_code": "GRASP_UNREACHABLE_FOR_TRUE_CONTACT", "reason": dock_info["reason"]}
@@ -640,11 +727,11 @@ class HumotoNSMv7SceneExecutor:
         t_s0 = time.perf_counter()
         if self._diff_sampler is not None:
             sol, _ = self._diff_sampler.solve_world_grasp(
-                self.compiled_dir / obj_meta["stl"], obj_meta, dock_info, table_z=obj_z_min,
+                self.compiled_dir / live_om["stl"], live_om, dock_info, table_z=obj_z_min,
                 grasp_mode=grasp_mode, hand=hand, n_samples=16, physics_guidance_iters=24, seed=7,
             )
         else:
-            sol = solve_dexgrasp_inspire(self.g1_xml, self.compiled_dir / obj_meta["stl"], obj_meta, dock_info, table_z=obj_z_min, grasp_mode=grasp_mode, hand=hand)
+            sol = solve_dexgrasp_inspire(self.g1_xml, self.compiled_dir / live_om["stl"], live_om, dock_info, table_z=obj_z_min, grasp_mode=grasp_mode, hand=hand)
         solve_ms = round((time.perf_counter() - t_s0) * 1000.0, 1)
         print(
             f"  [W21 V7 + DIFFUSION ({solve_ms}ms)] mode={sol.grasp_mode} dock={sol.dock_dist_m:.3f}m | "
@@ -961,7 +1048,13 @@ class HumotoNSMv7SceneExecutor:
         }
 
     def execute_push_object(self, obj_meta: dict[str, Any], push_dist_m: float = 0.16) -> dict[str, Any]:
-        """Pure-physics non-prehensile tabletop push/slide primitive using Inspire right hand (ZERO teleport!)."""
+        """Pure-physics non-prehensile tabletop push/slide primitive using Inspire hand (ZERO teleport, multi-object aware!)."""
+        oid = str(obj_meta["id"])
+        if self.dyn_objects and oid not in self.dyn_objects:
+            return {"succeeded": False, "failure_code": "OBJECT_NOT_DYNAMIC", "reason": f"'{oid}' is not a live freejoint object"}
+        if oid in self.dyn_objects:
+            self.bind_active_object(oid)
+        live_om = self.get_live_object_meta(obj_meta)
         obj_p0 = self.data.xpos[self.obj_bid].copy()
         dock = compute_table_edge_dock(self.esdf_map, obj_p0, prefer_from_xy=self.data.qpos[0:2])
         dock_xy = np.asarray(dock["dock_xy"], np.float32)
@@ -969,65 +1062,130 @@ class HumotoNSMv7SceneExecutor:
         fwd = np.array([math.cos(dock_yaw), math.sin(dock_yaw)], np.float32)
         lat_left = np.array([-fwd[1], fwd[0]], np.float32)
 
-        self.current_phase = f"v7_nav_push:{obj_meta['id']}"
+        self.current_phase = f"v7_nav_push:{oid}"
         self.walk_esdf(dock_xy - 0.58 * fwd, goal_yaw=dock_yaw, arrive_tol_m=0.14, max_spd=0.40)
         if self.fell:
             return {"succeeded": False, "failure_code": "FELL_NAV_PUSH"}
-        # Raise arms cleanly ABOVE the 1.064 m bar counter (`sp=-1.85, el=-0.35` -> hands >= 1.34 m!) before docking!
+        # Raise arms cleanly ABOVE bar counter (`sp=-1.85, el=-0.35` -> hands >= 1.34 m!) before docking!
         high_arm = np.array([-1.85, 0.28, 0.0, -0.35, 0.0, 0.0, 0.0, -1.85, -0.28, 0.0, -0.35, 0.0, 0.0, 0.0], dtype=np.float32)
         for _ in range(36):
             if self.fell: break
             self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=high_arm, finger_tgt_12=OPEN_FINGERS_12_NP)
-        self.walk_esdf(dock_xy, goal_yaw=dock_yaw, arrive_tol_m=0.09, max_spd=0.18, max_s=6.5, docking_mode=True, step_kwargs_fn=lambda: {"arm_tgt_14": high_arm, "finger_tgt_12": OPEN_FINGERS_12_NP})
+        self.walk_esdf(dock_xy, goal_yaw=dock_yaw, arrive_tol_m=0.085, max_spd=0.18, max_s=6.5, docking_mode=True, step_kwargs_fn=lambda: {"arm_tgt_14": high_arm, "finger_tgt_12": OPEN_FINGERS_12_NP})
         self.smooth_decel_and_plant(n_steps=26, step_kwargs_fn=lambda: {"arm_tgt_14": high_arm, "finger_tgt_12": OPEN_FINGERS_12_NP})
 
         op = self.data.xpos[self.obj_bid].copy()
-        sz = np.asarray(obj_meta["size_m"], np.float64)
-        push_dir = np.array([float(lat_left[0]), float(lat_left[1]), 0.0], dtype=np.float64)
-        # Keep palm slightly above bar top_z + 0.05 m to slide object cleanly without hitting bar!
-        z_push = max(float(op[2]) + 0.01, float(obj_meta["z_min"]) + 0.06)
-        p_pre = np.array([op[0], op[1], z_push]) - (0.5 * max(sz[0], sz[1]) + 0.11) * push_dir + np.array([0.0, 0.0, 0.04])
-        p_start = np.array([op[0], op[1], z_push]) - (0.5 * max(sz[0], sz[1]) + 0.03) * push_dir
-        p_end = np.array([op[0], op[1], z_push]) + float(push_dist_m) * push_dir
-        R_push = self.data.xmat[self.r_hand_bid].reshape(3, 3).copy()
-        q_arm = np.array([self.data.qpos[i] for i in self.q41_qpos_idx[15:29]], dtype=np.float32)
-        f_flat = np.clip(OPEN_FINGERS_12_NP + 0.35, self.q41_lo[29:41], self.q41_hi[29:41])
+        sz = np.asarray(live_om["size_m"], np.float64)
+        # Neighbor-aware hand selection: if right-hand approach side (-lat_left) is crowded by another live object
+        # while left-hand approach side (+lat_left) is clear, automatically use the LEFT Inspire hand pushing along -lat_left!
+        use_left_hand = False
+        if len(self.dyn_objects) > 1:
+            r_app_xy = op[:2] - (0.5 * max(sz[0], sz[1]) + 0.08) * lat_left
+            l_app_xy = op[:2] + (0.5 * max(sz[0], sz[1]) + 0.08) * lat_left
+            r_blocked = any(
+                float(np.linalg.norm(self.data.xpos[int(d["bid"])][:2] - r_app_xy)) < 0.14
+                for k, d in self.dyn_objects.items() if k != oid
+            )
+            l_blocked = any(
+                float(np.linalg.norm(self.data.xpos[int(d["bid"])][:2] - l_app_xy)) < 0.14
+                for k, d in self.dyn_objects.items() if k != oid
+            )
+            if r_blocked and not l_blocked:
+                use_left_hand = True
 
-        self.current_phase = f"v7_push_approach:{obj_meta['id']}"
-        for st in range(38):
+        push_vec_2d = (-lat_left) if use_left_hand else lat_left
+        push_dir = np.array([float(push_vec_2d[0]), float(push_vec_2d[1]), 0.0], dtype=np.float64)
+        hand_bid = self.l_hand_bid if use_left_hand else self.r_hand_bid
+        palm_sid = self.l_palm_sid if use_left_hand else self.r_palm_sid
+        if float(live_om["z_min"]) >= 0.95:
+            # High bar/counter (>=0.95 m): horizontal forward-reaching hand orientation maximizes reach & keeps wrist above bar!
+            self.ik_data.qpos[:] = self.data.qpos[:]
+            q_ref14 = np.array([-0.95, 0.22, -0.05, 0.25, 0.0, 0.0, 0.0, -0.95, -0.22, 0.05, 0.25, 0.0, 0.0, 0.0], dtype=np.float32)
+            for k_j, qi in enumerate(self.q41_qpos_idx[15:29]):
+                self.ik_data.qpos[qi] = float(q_ref14[k_j])
+            mujoco.mj_kinematics(self.model, self.ik_data)
+            R_push = self.ik_data.xmat[hand_bid].reshape(3, 3).copy()
+        else:
+            # Waist/mid-height tables & shelves (<0.95 m): preserve natural current hand orientation for smooth downward sweep!
+            R_push = self.data.xmat[hand_bid].reshape(3, 3).copy()
+
+        z_push = max(float(op[2]), float(live_om["z_min"]) + 0.068)
+        extra_sweep = 0.06 if float(live_om["z_min"]) < 0.95 else 0.0
+        p_pre = np.array([op[0], op[1], z_push]) - (0.5 * max(sz[0], sz[1]) + 0.09) * push_dir + np.array([0.0, 0.0, 0.07])
+        p_start = np.array([op[0], op[1], z_push]) - (0.5 * max(sz[0], sz[1]) + 0.025) * push_dir
+        p_end = np.array([op[0], op[1], z_push]) + (float(push_dist_m) + extra_sweep) * push_dir
+        q_arm = np.array([self.data.qpos[i] for i in self.q41_qpos_idx[15:29]], dtype=np.float32)
+        f_flat = np.clip(OPEN_FINGERS_12_NP + 0.45, self.q41_lo[29:41], self.q41_hi[29:41])
+
+        self.current_phase = f"v7_push_approach:{oid}"
+        p0_palm = self.data.site_xpos[palm_sid].copy()
+        for st in range(42):
             if self.fell: break
-            a = (st + 1) / 38.0
-            p_cur = (1 - a) * self.data.site_xpos[self.r_palm_sid] + a * p_pre
-            qa = self._solve_arm_ik(None, None, p_cur, R_push, q_arm_seed=q_arm)
-            q_arm = 0.72 * q_arm + 0.28 * qa
+            a = (st + 1) / 42.0
+            p_cur = (1 - a) * p0_palm + a * p_pre
+            qa = self._solve_arm_ik(p_cur, R_push, None, None, q_arm_seed=q_arm) if use_left_hand else self._solve_arm_ik(None, None, p_cur, R_push, q_arm_seed=q_arm)
+            q_arm = 0.75 * q_arm + 0.25 * qa
             self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=q_arm, finger_tgt_12=f_flat)
 
-        self.current_phase = f"v7_push_slide:{obj_meta['id']}"
+        self.current_phase = f"v7_push_slide:{oid}"
         for st in range(65):
             if self.fell: break
             a = (st + 1) / 65.0
             p_cur = (1 - a) * p_start + a * p_end
-            qa = self._solve_arm_ik(None, None, p_cur, R_push, q_arm_seed=q_arm)
-            q_arm = 0.70 * q_arm + 0.30 * qa
+            qa = self._solve_arm_ik(p_cur, R_push, None, None, q_arm_seed=q_arm) if use_left_hand else self._solve_arm_ik(None, None, p_cur, R_push, q_arm_seed=q_arm)
+            q_arm = 0.72 * q_arm + 0.28 * qa
             self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=q_arm, finger_tgt_12=f_flat)
 
-        # Backstep cleanly away from bar (`esdf >= 0.65 m`) before lowering arms & waving!
+        # Lift hand vertically clear of tabletop & object before backstepping
+        p_lift_start = self.data.site_xpos[palm_sid].copy()
+        p_lift_end = p_lift_start + np.array([0.0, 0.0, 0.14], dtype=np.float64)
+        for st in range(18):
+            if self.fell: break
+            a = (st + 1) / 18.0
+            p_cur = (1 - a) * p_lift_start + a * p_lift_end
+            qa = self._solve_arm_ik(p_cur, R_push, None, None, q_arm_seed=q_arm) if use_left_hand else self._solve_arm_ik(None, None, p_cur, R_push, q_arm_seed=q_arm)
+            q_arm = 0.75 * q_arm + 0.25 * qa
+            self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=q_arm, finger_tgt_12=OPEN_FINGERS_12_NP)
+
+        # Smoothly blend arm from lifted push end -> high_arm WHILE planted, backstep straight away from bar/shelf
+        # to full aisle clearance (`esdf >= 0.62 m`), take 1 tiny forward braking step to zero backward pitch momentum,
+        # then plant cleanly so ANY follow-up skill (celebrate/wave) or next-object walk starts 100% balanced!
+        q_arm_end = q_arm.copy()
+        for st_r in range(20):
+            if self.fell: break
+            a = (st_r + 1) / 20.0
+            arm_r = (1.0 - a) * q_arm_end + a * high_arm
+            self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=arm_r, finger_tgt_12=OPEN_FINGERS_12_NP)
+
         for _ in range(95):
             if self.fell: break
-            clr_b, _, _ = self.esdf_map.query(float(self.data.qpos[0]), float(self.data.qpos[1]))
-            if clr_b >= 0.62:
+            px_u, py_u = float(self.data.qpos[0]), float(self.data.qpos[1])
+            clr_u, _, _ = self.esdf_map.query(px_u, py_u)
+            if clr_u >= 0.62:
                 break
-            self.step_v7(vel_cmd=(-0.22, 0.0, 0.0), arm_tgt_14=high_arm, finger_tgt_12=OPEN_FINGERS_12_NP)
+            yaw_u = quat_to_yaw_np(self.data.qpos[3:7])
+            wz_u = float(np.clip(wrap_angle_np(dock_yaw - yaw_u) * 1.2, -0.30, 0.30))
+            self.step_v7(vel_cmd=(-0.22, 0.0, wz_u), arm_tgt_14=high_arm, finger_tgt_12=OPEN_FINGERS_12_NP)
+        # Take ONE crisp forward recovery step (+0.22 m/s, above 0.05 m/s stand threshold) to cancel backward momentum
+        # and re-center both feet squarely under pelvis before planting!
+        for st_f in range(16):
+            if self.fell: break
+            a = (st_f + 1) / 16.0
+            arm_dn = (1.0 - a) * high_arm + a * self.default_41[15:29]
+            self.step_v7(vel_cmd=(0.22, 0.0, 0.0), arm_tgt_14=arm_dn, finger_tgt_12=OPEN_FINGERS_12_NP)
         self.smooth_decel_and_plant(n_steps=25)
 
         op_after = self.data.xpos[self.obj_bid].copy()
         disp_cm = float(np.linalg.norm(op_after[:2] - op[:2])) * 100.0
         still_on_table = abs(float(op_after[2]) - float(op[2])) < 0.08
-        print(f"  [W22 PURE-PHYSICS PUSH] disp={disp_cm:.2f}cm still_on_table={still_on_table} max_jump={self.max_obj_step_jump_cm:.2f}cm", flush=True)
+        print(f"  [W22 PURE-PHYSICS PUSH ({oid}, {'L' if use_left_hand else 'R'})] disp={disp_cm:.2f}cm still_on_table={still_on_table} max_jump={self.max_obj_step_jump_cm:.2f}cm", flush=True)
         return {
             "succeeded": bool((not self.fell) and still_on_table and disp_cm >= 3.0),
+            "object_id": oid,
+            "hand": "left" if use_left_hand else "right",
             "push_disp_cm": round(disp_cm, 2),
             "still_on_table": bool(still_on_table),
+            "new_pos": [round(float(v), 3) for v in op_after],
             "zero_teleport_verified": bool(self.max_obj_step_jump_cm < 5.0),
         }
 
@@ -1049,12 +1207,28 @@ class HumotoNSMv7SceneExecutor:
                 arm[10] += (-0.14 + 0.25 * osc) * env_w
                 arm[11] += (0.35 * osc) * env_w
             elif "celebrate" in sk or "cheer" in sk:
-                arm[0] += (-1.75 + 0.18 * osc) * env_w; arm[1] += 0.28 * env_w; arm[3] += -0.25 * env_w
-                arm[7] += (-1.75 - 0.18 * osc) * env_w; arm[8] += -0.28 * env_w; arm[10] += -0.25 * env_w
+                # Forward-upward V-victory cheer keeps upper-body CoM cleanly over support polygon from any stance!
+                arm[0] += (-1.05 + 0.14 * osc) * env_w; arm[1] += 0.32 * env_w; arm[3] += 0.25 * env_w
+                arm[7] += (-1.05 - 0.14 * osc) * env_w; arm[8] += -0.32 * env_w; arm[10] += 0.25 * env_w
             else:  # touch / inspect
                 arm[7] += -1.05 * env_w; arm[8] += 0.08 * env_w; arm[10] += -0.22 * env_w
             self.step_v7(vel_cmd=(0.0, 0.0, 0.0), force_stand=True, arm_tgt_14=arm, finger_tgt_12=OPEN_FINGERS_12_NP)
         return {"succeeded": not self.fell, "skill": skill_name}
+
+    def _resolve_live_manip_object(self, om: dict[str, Any]) -> dict[str, Any]:
+        """Ensure manipulation target is a live freejoint object; auto-reroute to nearest live object if static/blocked."""
+        oid = str(om["id"])
+        if (not self.dyn_objects) or (oid in self.dyn_objects):
+            return om
+        same_cat = [d["meta"] for d in self.dyn_objects.values() if d["meta"].get("category") == om.get("category")]
+        pool = same_cat if same_cat else [d["meta"] for d in self.dyn_objects.values()]
+        ref_xy = np.asarray(om["center"][:2], dtype=np.float64)
+        best = min(pool, key=lambda m: float(np.linalg.norm(self.data.xpos[int(self.dyn_objects[m["id"]]["bid"])][:2] - ref_xy)))
+        print(
+            f"  [MULTI-OBJ AUTO-REPLAN] '{oid}' is static/enclosed -> rerouted to live freejoint '{best['id']}' ({best.get('category')}).",
+            flush=True,
+        )
+        return best
 
     def run_nl_plan(
         self,
@@ -1065,68 +1239,120 @@ class HumotoNSMv7SceneExecutor:
         default_obj_id: str,
         default_dest_id: str,
     ) -> dict[str, Any]:
-        plan = planner.plan(prompt, scene, affordances=affordances)
+        plan = planner.plan(prompt, scene, affordances=affordances, last_entity=self.last_entity)
         obj_meta, dest_surf, acts = _select_scene_target_from_plan(plan, scene, affordances, default_obj_id, default_dest_id, em=self.esdf_map)
+        # Per-turn telemetry reset (without disturbing live physics state!)
+        turn_start_step = self.step_idx
+        self.max_obj_step_jump_cm = 0.0
+        self.prev_obj_pos = self.data.xpos[self.obj_bid].copy()
+
+        def _act_label(a: dict[str, Any]) -> str:
+            ent = a.get("entity")
+            arg = (ent.get("id") if isinstance(ent, dict) else None) or a.get("target_id") or a.get("clip") or a.get("skill_name") or a.get("dist_m") or a.get("delta_deg") or ""
+            return f"{a.get('action')}({arg})"
+
         print(f"\n=== WEEK 21 HUMOTO-70 OMNI-NSM v7 AGENT ===", flush=True)
         print(f"  Prompt: {prompt}", flush=True)
-        print(f"  Plan  : {[a.get('action') + '(' + str(a.get('target_id') or a.get('skill_name') or '') + ')' for a in acts]}", flush=True)
+        print(f"  Plan  : {[_act_label(a) for a in acts]}", flush=True)
         by_id = {o["id"]: o for o in scene["interactive_objects"]}
         surf_by_id = {s["id"]: s for s in scene["surfaces"]}
         step_results: list[dict[str, Any]] = []
         all_ok = True
+        touched_obj_id = self.active_obj_id
 
         for idx, act in enumerate(acts):
             if self.fell:
                 all_ok = False
                 break
             kind = str(act.get("action", "")).lower()
-            print(f"  [W21 STEP {idx+1}/{len(acts)}] {kind}", flush=True)
+            ent_act = act.get("entity") if isinstance(act.get("entity"), dict) else None
+            om_raw = ent_act or by_id.get(str(act.get("target_id", "")), obj_meta)
+            dst_act = act.get("dest_surface") if isinstance(act.get("dest_surface"), dict) else None
+            ds_raw = dst_act or surf_by_id.get(str(act.get("dest_id", "")), dest_surf)
+            print(f"  [W21 STEP {idx+1}/{len(acts)}] {_act_label(act)}", flush=True)
+
             if kind in ("pick_carry_place", "in_situ_pick_carry_place"):
-                om = by_id.get(act.get("target_id", ""), obj_meta)
-                ds = surf_by_id.get(act.get("dest_id", ""), dest_surf)
-                res = self.execute_pick_carry_place(om, ds, grasp_mode=str(act.get("grasp_mode", "auto")), hand=str(act.get("hand", "right")))
-                step_results.append({"action": kind, **res})
+                om = self._resolve_live_manip_object(om_raw)
+                touched_obj_id = str(om["id"])
+                self.last_entity = om
+                res = self.execute_pick_carry_place(om, ds_raw, grasp_mode=str(act.get("grasp_mode", "auto")), hand=str(act.get("hand", "right")))
+                step_results.append({"action": kind, "object_id": touched_obj_id, "dest_surface_id": ds_raw["id"], **res})
                 if not res.get("succeeded"):
                     all_ok = False
             elif kind in ("navigate_to", "explore_find"):
                 next_kind = str(acts[idx + 1].get("action", "")).lower() if idx + 1 < len(acts) else ""
-                if next_kind in ("pick_carry_place", "in_situ_pick_carry_place", "push_object"):
-                    step_results.append({"action": kind, "arrived": True, "delegated_to_manip": True})
+                if next_kind in ("pick_carry_place", "in_situ_pick_carry_place", "push_object", "touch_in_situ", "inspect_in_situ"):
+                    step_results.append({"action": kind, "target_id": om_raw["id"], "arrived": True, "delegated_to_manip": True})
                     continue
-                om = by_id.get(act.get("target_id", ""), obj_meta)
-                dk = compute_table_edge_dock(self.esdf_map, np.asarray(om["center"], np.float32), prefer_from_xy=self.data.qpos[0:2])
+                live_om = self.get_live_object_meta(om_raw)
+                self.last_entity = om_raw
+                dk = compute_table_edge_dock(self.esdf_map, np.asarray(live_om["center"], np.float32), prefer_from_xy=self.data.qpos[0:2])
                 dk_y = float(dk["dock_yaw"])
                 safe_stand_xy = np.asarray(dk["dock_xy"], np.float32) - 0.18 * np.array([math.cos(dk_y), math.sin(dk_y)], np.float32)
                 res = self.walk_esdf(safe_stand_xy, goal_yaw=dk_y, arrive_tol_m=0.22, max_spd=0.38)
-                step_results.append({"action": kind, **res})
+                step_results.append({"action": kind, "target_id": om_raw["id"], **res})
                 if not res.get("arrived"):
                     all_ok = False
             elif kind == "push_object":
-                om = by_id.get(act.get("target_id", ""), obj_meta)
+                om = self._resolve_live_manip_object(om_raw)
+                touched_obj_id = str(om["id"])
+                self.last_entity = om
                 res = self.execute_push_object(om, push_dist_m=float(act.get("push_dist_m", 0.16)))
                 step_results.append({"action": kind, **res})
                 if not res.get("succeeded"):
                     all_ok = False
             elif kind in ("touch_in_situ", "inspect_in_situ"):
-                om = by_id.get(act.get("target_id", ""), obj_meta)
-                dk = compute_table_edge_dock(self.esdf_map, np.asarray(om["center"], np.float32), prefer_from_xy=self.data.qpos[0:2])
+                live_om = self.get_live_object_meta(om_raw)
+                touched_obj_id = str(om_raw["id"])
+                self.last_entity = om_raw
+                dk = compute_table_edge_dock(self.esdf_map, np.asarray(live_om["center"], np.float32), prefer_from_xy=self.data.qpos[0:2])
                 dk_y = float(dk["dock_yaw"])
-                safe_stand_xy = np.asarray(dk["dock_xy"], np.float32) - 0.18 * np.array([math.cos(dk_y), math.sin(dk_y)], np.float32)
-                if float(np.linalg.norm(self.data.qpos[0:2] - safe_stand_xy)) > 0.55:
+                safe_stand_xy = np.asarray(dk["dock_xy"], np.float32) - 0.28 * np.array([math.cos(dk_y), math.sin(dk_y)], np.float32)
+                if float(np.linalg.norm(self.data.qpos[0:2] - safe_stand_xy)) > 0.45:
                     self.walk_esdf(safe_stand_xy, goal_yaw=dk_y, arrive_tol_m=0.22, max_spd=0.38)
                 res = self.execute_skill("touch", duration_s=2.4)
-                step_results.append({"action": kind, **res})
+                step_results.append({"action": kind, "target_id": touched_obj_id, **res})
                 if not res.get("succeeded"):
                     all_ok = False
-            elif kind == "perform_skill":
-                res = self.execute_skill(str(act.get("skill_name", "wave")), duration_s=3.2)
+            elif kind == "relative_walk":
+                dist_m = float(act.get("dist_m", 1.2))
+                cur_xy = self.data.qpos[0:2].astype(np.float32).copy()
+                cur_yaw = quat_to_yaw_np(self.data.qpos[3:7])
+                fwd = np.array([math.cos(cur_yaw), math.sin(cur_yaw)], dtype=np.float32)
+                # Clamp to furthest collision-free point along heading so robot never walks into a wall/table!
+                best_xy = cur_xy.copy()
+                for frac in np.linspace(0.2, 1.0, 9):
+                    cand = cur_xy + (dist_m * float(frac)) * fwd
+                    clr, _, _ = self.esdf_map.query(float(cand[0]), float(cand[1]))
+                    if clr >= 0.42:
+                        best_xy = cand
+                    else:
+                        break
+                res = self.walk_esdf(best_xy, goal_yaw=cur_yaw, arrive_tol_m=0.18, max_spd=0.38)
+                step_results.append({"action": kind, "dist_m": round(float(np.linalg.norm(best_xy - cur_xy)), 2), **res})
+                if not res.get("arrived"):
+                    all_ok = False
+            elif kind == "relative_turn":
+                delta_deg = float(act.get("delta_deg", 90.0))
+                tgt_yaw = wrap_angle_np(quat_to_yaw_np(self.data.qpos[3:7]) + math.radians(delta_deg))
+                for _ in range(160):
+                    if self.fell: break
+                    err = wrap_angle_np(tgt_yaw - quat_to_yaw_np(self.data.qpos[3:7]))
+                    if abs(err) < 0.08:
+                        break
+                    self.step_v7(vel_cmd=(0.0, 0.0, float(np.clip(err * 1.4, -0.55, 0.55))))
+                self.smooth_decel_and_plant(n_steps=20)
+                step_results.append({"action": kind, "delta_deg": delta_deg, "succeeded": not self.fell})
+            elif kind in ("perform_skill", "perform_humoto_skill"):
+                sk_name = str(act.get("clip") or act.get("skill_name") or "wave")
+                res = self.execute_skill(sk_name, duration_s=3.2)
                 step_results.append({"action": kind, **res})
                 if not res.get("succeeded"):
                     all_ok = False
         return {
             "prompt": prompt,
             "scene": self.compiled_dir.name,
-            "object_id": obj_meta["id"],
+            "object_id": touched_obj_id,
             "dest_surface_id": dest_surf["id"],
             "survived": not self.fell,
             "all_steps_succeeded": bool(all_ok and not self.fell),
@@ -1134,9 +1360,48 @@ class HumotoNSMv7SceneExecutor:
             "max_obj_step_jump_cm": round(self.max_obj_step_jump_cm, 2),
             "max_pen_mm": round(self.max_pen_mm, 2),
             "collision_steps": int(self.collision_steps),
-            "duration_s": round(self.step_idx * 0.02, 2),
+            "duration_s": round((self.step_idx - turn_start_step) * 0.02, 2),
             "step_results": step_results,
         }
+
+
+def _collect_reachable_multi_objects(
+    scene: dict[str, Any],
+    aff: dict[str, dict[str, Any]],
+    primary_obj: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Collect all other edge-reachable interactive objects in the room for live multi-object switching."""
+    extras: list[dict[str, Any]] = []
+    for o in scene.get("interactive_objects", []):
+        if o["id"] == primary_obj["id"]:
+            continue
+        if aff.get(o["id"], {}).get("reachable_for_true_contact", False):
+            extras.append(o)
+    return extras
+
+
+def _print_interactive_room_catalog(
+    exe: HumotoNSMv7SceneExecutor,
+    scene: dict[str, Any],
+    aff: dict[str, dict[str, Any]],
+) -> None:
+    """Print live freejoint object & surface directory so the user can name ANY item without restarting!"""
+    print(f"\n=== LIVE MULTI-OBJECT ROOM DIRECTORY ({exe.compiled_dir.name}) ===", flush=True)
+    print(f"  Robot pelvis: {[round(float(v), 2) for v in exe.data.qpos[0:3]]}  |  Live freejoint objects: {len(exe.dyn_objects)}", flush=True)
+    for oid, d in exe.dyn_objects.items():
+        pos = [round(float(v), 2) for v in exe.data.xpos[int(d["bid"])]]
+        m = d["meta"]
+        af = aff.get(oid, {})
+        print(
+            f"    * [LIVE] {oid:28s} | cat={m.get('category','Prop'):10s} | live_pos={pos} | "
+            f"grasp={af.get('recommended_grasp_mode','bimanual')}",
+            flush=True,
+        )
+    print("  Reachable placement tables/surfaces:", flush=True)
+    for s in scene.get("surfaces", []):
+        if s.get("approach", {}).get("reachable", False):
+            print(f"    - [SURF] {s['id']:28s} | cat={s.get('category','Table'):10s} | top_z={s['top_z']}m", flush=True)
+    print("  Commands: type ANY Chinese/English instruction, or `list` (live positions), `reset` (reset room), `quit`.", flush=True)
 
 
 def main() -> None:
@@ -1150,6 +1415,7 @@ def main() -> None:
     ap.add_argument("--dest_surface_id", default="ai55_002_furniture_109")
     ap.add_argument("--prompt", default="把吧台上的摆件拿到咖啡桌上放稳，然后挥挥手")
     ap.add_argument("--interactive", action="store_true")
+    ap.add_argument("--multi_object", action="store_true", help="Instantiate ALL reachable interactive objects as live freejoints (auto-enabled in --interactive)")
     ap.add_argument("--viewer", action="store_true")
     ap.add_argument("--viewer_speed", type=float, default=1.0)
     ap.add_argument("--use_local_qwen", action="store_true")
@@ -1166,17 +1432,23 @@ def main() -> None:
     obj_meta, dest_surf, _ = _select_scene_target_from_plan(plan0, scene, aff, args.object_id, args.dest_surface_id, em=em)
     sxy, syaw = _pick_spawn_for_object(em, scene, obj_meta)
 
+    enable_multi = bool(args.interactive or args.multi_object)
+    extra_objs = _collect_reachable_multi_objects(scene, aff, obj_meta) if enable_multi else None
+
     exe = HumotoNSMv7SceneExecutor(
         g1_inspire_xml=args.g1_xml, compiled_dir=cdir, nsm_v7_onnx=args.nsm_v7_onnx,
         spawn_xy=sxy, spawn_yaw=syaw, detach_obj_meta=obj_meta, dest_surface=dest_surf,
         diff_onnx=args.diff_onnx, diff_meta=args.diff_meta, viewer_speed=args.viewer_speed,
         record_traj=bool(args.save_traj_npz),
+        extra_detach_objs=extra_objs,
+        all_surfaces_support=enable_multi,
     )
     if args.viewer:
         exe.attach_viewer(follow=True, speed=args.viewer_speed)
 
     if args.interactive:
-        print(f"\n=== INTERACTIVE WEEK 21 HUMOTO-70 OMNI-NSM v7 MODE ({cdir.name}) ===", flush=True)
+        print(f"\n=== INTERACTIVE WEEK 21/22 MULTI-OBJECT OMNI-NSM v7 MODE ({cdir.name}) ===", flush=True)
+        _print_interactive_room_catalog(exe, scene, aff)
         while True:
             try:
                 cmd = input("\n[Natural Language Command] > ").strip()
@@ -1184,10 +1456,18 @@ def main() -> None:
                 break
             if not cmd or cmd.lower() in ("quit", "exit", "q"):
                 break
+            if cmd.lower() in ("list", "status", "ls", "objects"):
+                _print_interactive_room_catalog(exe, scene, aff)
+                continue
+            if cmd.lower() in ("reset", "restart"):
+                exe.reset_at_spawn(sxy, syaw)
+                print("  [RESET] Robot and all live freejoint objects restored to initial tabletop poses.", flush=True)
+                continue
             res = exe.run_nl_plan(cmd, planner, scene, aff, obj_meta["id"], dest_surf["id"])
             print(f"  [AUDIT] {json.dumps(res, ensure_ascii=False, indent=2)}", flush=True)
             if exe.fell:
-                exe.reset_at_spawn(sxy, syaw)
+                print("  [AUTO-RECOVER] Robot fell -> standing robot back up at spawn (preserving moved objects).", flush=True)
+                exe.reset_robot_only(sxy, syaw)
     else:
         res = exe.run_nl_plan(args.prompt, planner, scene, aff, obj_meta["id"], dest_surf["id"])
         if args.save_traj_npz:

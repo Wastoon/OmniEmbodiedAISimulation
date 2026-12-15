@@ -40,7 +40,8 @@ SEMANTIC_ALIASES: list[tuple[list[str], list[str], str]] = [
     (["红酒瓶", "酒瓶", "瓶子", "酒", "wine bottle", "bottle"], ["bottle"], "any"),
     (["高脚杯", "红酒杯", "酒杯", "水杯", "杯子", "wine glass", "glass", "cup", "mug"], ["cup", "glass"], "any"),
     (["花瓶", "鲜花", "花束", "插花", "花", "vase", "flower"], ["vase", "prop"], "vase"),
-    (["雕塑", "雕像", "摆件", "装饰品", "艺术品", "sculpture", "statue", "prop"], ["sculpture", "prop"], "prop"),
+    (["雕塑", "雕像", "艺术品", "sculpture", "statue"], ["sculpture"], "sculpture"),
+    (["摆件", "装饰品", "prop", "decor", "ornament"], ["prop"], "prop"),
     (["中岛吧台", "中岛", "岛台", "吧台", "酒台", "bar island", "island", "bar counter", "bar", "counter"], ["table", "cabinet"], "bar_island"),
     (["高脚凳", "吧台凳", "吧椅", "bar stool", "stool"], ["stool", "chair"], "any"),
     (["扶手椅", "沙发椅", "兔耳椅", "椅子", "餐椅", "凳子", "armchair", "chair", "sofa"], ["chair", "stool"], "any"),
@@ -130,6 +131,24 @@ def resolve_scene_entity(
             if len(tok) >= 2 and tok in text:
                 score += 12.0
                 tok_hit = True
+        # Explicit alphanumeric entity/ID substring match inside unspaced Chinese/English prompts
+        # (e.g., "把prop_170搬走", "推一下sculpture_28", "box_actor_0030")
+        eid_low = e["id"].lower()
+        for atok in re.findall(r"[a-z][a-z0-9_]{2,}", q):
+            if atok in eid_low:
+                score += 55.0
+                tok_hit = True
+        # Explicit numeric suffix match (e.g., "28号雕塑", "29号雕塑", "170号摆件", "30号纸箱", "109号桌")
+        for num in re.findall(r"\d{2,4}", q):
+            num_i = int(num)
+            if (
+                eid_low.endswith(f"_{num}")
+                or eid_low.endswith(f"_{num_i:04d}")
+                or f"_{num}_" in eid_low
+                or f"_{num_i:04d}_" in eid_low
+            ):
+                score += 48.0
+                tok_hit = True
         if cat_hit or tok_hit:
             any_real_hit = True
         # Special ergonomic tie-breakers (STRICTLY gated on category match!)
@@ -152,9 +171,19 @@ def resolve_scene_entity(
                 if e["_kind"] == "surface":
                     top_z = float(e.get("top_z", 0.72))
                     score += 12.0 + (14.0 if 0.52 <= top_z <= 0.82 else 0.0) + float(e.get("area_m2", 0.5)) * 2.0
+            elif hint == "sculpture":
+                if e["_kind"] == "interactive":
+                    vol = float(sz[0]) * float(sz[1]) * float(sz[2])
+                    score += 14.0
+                    if any(k in q for k in ("小", "迷你", "small", "tiny", "mini")):
+                        score -= vol * 2000.0
+                    elif any(k in q for k in ("大", "高", "big", "large", "tall")):
+                        score += vol * 2000.0
             elif hint in ("vase", "prop"):
                 if e["_kind"] == "interactive":
                     score += 10.0 + (4.0 if 0.55 <= float(e.get("z_min", 0.0)) <= 1.05 else 0.0)
+                    if "sculpture" not in eid_low:
+                        score += 8.0
         # Prefer high-clearance reachable objects
         score += float(e["approach"].get("stand_clearance_m", 0.0)) * 3.0
         if anchor_xy is not None:
@@ -230,6 +259,9 @@ def _parse_single_clause(
     is_rel_turn_back = any(k in p_clean for k in ("向后转", "转身", "转一圈", "turn around"))
     is_rel_fwd = any(k in p_clean for k in ("往前走", "向前走", "前进", "直走", "走两步", "walk forward", "go forward", "step forward"))
 
+    want_other_ent = any(k in p_clean for k in ("另一个", "另外那个", "另外一个", "换一个", "other ", "another "))
+    excl_ent_id = cur_ent["id"] if (want_other_ent and cur_ent is not None) else None
+
     if is_carry:
         src_q, dst_q = p_clean, "table"
         for kw in ("搬到", "拿到", "放到", "移动到", "carry to", "move to", "place on", "put on", "to the"):
@@ -238,9 +270,10 @@ def _parse_single_clause(
                 src_q = parts[0]
                 dst_q = parts[1]
                 break
-        src_obj = resolve_scene_entity(scene, src_q, prefer_kind="interactive", require_match=True)
+        src_excl = cur_ent["id"] if (cur_ent is not None and any(k in src_q for k in ("另一个", "另外那个", "另外一个", "换一个", "other ", "another "))) else None
+        src_obj = resolve_scene_entity(scene, src_q, prefer_kind="interactive", exclude_id=src_excl, require_match=True)
         if src_obj is None:
-            src_obj = resolve_scene_entity(scene, src_q, prefer_kind="interactive")
+            src_obj = resolve_scene_entity(scene, src_q, prefer_kind="interactive", exclude_id=src_excl)
         surfaces = [s for s in scene.get("surfaces", []) if s.get("approach", {}).get("reachable", False)]
         # Exclude the source object AND (if user says "另一张"/"other"/"another") exclude the supporting table it already sits on!
         src_xy = np.array(src_obj["center"][:2]) if src_obj else np.zeros(2)
@@ -274,25 +307,33 @@ def _parse_single_clause(
                 actions.append({"action": "touch_in_situ", "entity": src_obj})
             cur_ent = src_obj
     elif is_push:
-        tgt = resolve_scene_entity(scene, p_clean, prefer_kind="interactive", require_match=True) or cur_ent or resolve_scene_entity(scene, p_clean, prefer_kind="interactive")
+        tgt = (
+            resolve_scene_entity(scene, p_clean, prefer_kind="interactive", exclude_id=excl_ent_id, require_match=True)
+            or cur_ent
+            or resolve_scene_entity(scene, p_clean, prefer_kind="interactive", exclude_id=excl_ent_id)
+        )
         if tgt is not None:
             actions.append({"action": "explore_find", "entity": tgt, "query": p_clean})
             actions.append({"action": "push_object", "entity": tgt, "push_dist_m": 0.16})
             cur_ent = tgt
     elif is_touch:
-        tgt = resolve_scene_entity(scene, p_clean, require_match=True) or cur_ent or resolve_scene_entity(scene, p_clean)
+        tgt = (
+            resolve_scene_entity(scene, p_clean, exclude_id=excl_ent_id, require_match=True)
+            or cur_ent
+            or resolve_scene_entity(scene, p_clean, exclude_id=excl_ent_id)
+        )
         if tgt is not None:
             actions.append({"action": "explore_find", "entity": tgt, "query": p_clean})
             actions.append({"action": "touch_in_situ", "entity": tgt})
             cur_ent = tgt
     elif is_inspect:
-        tgt = resolve_scene_entity(scene, p_clean, require_match=True) or cur_ent
+        tgt = resolve_scene_entity(scene, p_clean, exclude_id=excl_ent_id, require_match=True) or cur_ent
         if tgt is not None:
             actions.append({"action": "explore_find", "entity": tgt, "query": p_clean})
             actions.append({"action": "inspect_in_situ", "entity": tgt})
             cur_ent = tgt
     else:
-        tgt = resolve_scene_entity(scene, p_clean, require_match=True)
+        tgt = resolve_scene_entity(scene, p_clean, exclude_id=excl_ent_id, require_match=True)
         if tgt is not None:
             actions.append({"action": "explore_find", "entity": tgt, "query": p_clean})
             actions.append({"action": "navigate_to", "entity": tgt})
@@ -315,7 +356,12 @@ def _parse_single_clause(
     return actions, cur_ent
 
 
-def parse_open_instruction(prompt: str, scene: dict[str, Any], use_llm: bool = True) -> dict[str, Any]:
+def parse_open_instruction(
+    prompt: str,
+    scene: dict[str, Any],
+    use_llm: bool = True,
+    last_entity: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Parse arbitrary single- or multi-clause compound Chinese/English instructions into an ordered action plan!
 
     Supports arbitrarily long chained instructions (e.g.
@@ -324,7 +370,7 @@ def parse_open_instruction(prompt: str, scene: dict[str, Any], use_llm: bool = T
     """
     clauses = _split_compound_clauses(prompt)
     actions: list[dict[str, Any]] = []
-    last_ent: dict[str, Any] | None = None
+    last_ent: dict[str, Any] | None = last_entity
     for cl in clauses:
         cl_acts, last_ent = _parse_single_clause(cl, scene, last_entity=last_ent)
         actions.extend(cl_acts)

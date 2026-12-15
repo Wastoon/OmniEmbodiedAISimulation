@@ -68,8 +68,16 @@ def build_true_contact_inspire_room_scene(
     spawn_yaw: float,
     detach_obj_meta: dict[str, Any],
     dest_surface: dict[str, Any] | None = None,
+    extra_detach_objs: list[dict[str, Any]] | None = None,
+    all_surfaces_support: bool = False,
 ) -> tuple[mujoco.MjModel, mujoco.MjData, dict[str, Any]]:
-    """Build zero-ghost MuJoCo room with exact-height object support pads & high-grip Inspire pads."""
+    """Build zero-ghost MuJoCo room with exact-height object support pads & high-grip Inspire pads.
+
+    When `extra_detach_objs` is provided (e.g. interactive multi-object mode), ALL non-overlapping
+    reachable interactive objects are simultaneously instantiated as independent `freejoint` rigid
+    bodies so the user can name, push, pick, carry, and place different objects in the SAME window
+    without ever restarting MuJoCo!
+    """
     cdir = Path(compiled_dir).resolve()
     compiled = json.loads((cdir / "compiled_scene.json").read_text())
 
@@ -107,9 +115,34 @@ def build_true_contact_inspire_room_scene(
             vg.conaffinity = 0
             vg.rgba = rgba
 
+    # Assemble deduplicated, non-overlapping list of ALL live dynamic rigid objects (primary first!)
+    dyn_obj_list: list[dict[str, Any]] = [detach_obj_meta]
+    dyn_ids_set: set[str] = {str(detach_obj_meta["id"])}
+    for eo in (extra_detach_objs or []):
+        eoid = str(eo["id"])
+        if eoid in dyn_ids_set:
+            continue
+        ec = np.asarray(eo["center"], dtype=np.float64)
+        es = np.asarray(eo["size_m"], dtype=np.float64)
+        # Skip only if 3D bounding box physically overlaps an already-detached object (avoids spawn pop-out)
+        overlaps = False
+        for prev_o in dyn_obj_list:
+            pc = np.asarray(prev_o["center"], dtype=np.float64)
+            ps = np.asarray(prev_o["size_m"], dtype=np.float64)
+            if (
+                abs(ec[0] - pc[0]) < 0.5 * (es[0] + ps[0]) + 0.0015
+                and abs(ec[1] - pc[1]) < 0.5 * (es[1] + ps[1]) + 0.0015
+                and abs(ec[2] - pc[2]) < 0.5 * (es[2] + ps[2]) + 0.0015
+            ):
+                overlaps = True
+                break
+        if not overlaps:
+            dyn_obj_list.append(eo)
+            dyn_ids_set.add(eoid)
+
     # Visual-only meshes for all OTHER non-detached interactive room objects so MuJoCo viewer shows the full room!
     for idx_o, o_other in enumerate(compiled.get("interactive_objects", [])):
-        if o_other["id"] == detach_obj_meta["id"]:
+        if str(o_other["id"]) in dyn_ids_set:
             continue
         ostl = cdir / o_other["stl"]
         if not ostl.exists():
@@ -128,40 +161,56 @@ def build_true_contact_inspire_room_scene(
         vg_s.conaffinity = 0
         vg_s.rgba = list(o_other.get("rgba", [0.75, 0.72, 0.68, 1.0]))
 
+    # Collect all surfaces needing clean tabletop airspace & object support pads
+    support_surfs: list[dict[str, Any]] = []
+    seen_sids: set[str] = set()
+    if dest_surface is not None:
+        support_surfs.append(dest_surface)
+        seen_sids.add(str(dest_surface["id"]))
+    if all_surfaces_support:
+        for s_it in compiled.get("surfaces", []):
+            if str(s_it["id"]) not in seen_sids and s_it.get("approach", {}).get("reachable", False):
+                support_surfs.append(s_it)
+                seen_sids.add(str(s_it["id"]))
+
     # Full-scene rigid voxel colliders:
     # Preserve 100% of furniture/counter solids below the tabletop, while splitting any 2D-merged
-    # upper-shelf extrusion that mistakenly sealed the open manipulation airspace above the source
-    # object or destination tabletop!
-    ox, oy, oz = [float(v) for v in detach_obj_meta["center"]]
-    osx, osy, osz = [float(v) for v in detach_obj_meta["size_m"]]
-    obj_z_min = float(detach_obj_meta["z_min"])
-
+    # upper-shelf extrusion that mistakenly sealed the open manipulation airspace above any live
+    # dynamic object or reachable destination tabletop!
     added_vcols = 0
     for idx, vc in enumerate(compiled.get("voxel_colliders", [])):
         cx, cy, cz = [float(v) for v in vc["center"]]
         hx, hy, hz = [float(v) for v in vc["half_size"]]
         if hx < 0.015 or hy < 0.015 or hz < 0.02:
             continue
-        z_lo, z_hi = cz - hz, cz + hz
-        # Cap merged upper-shelf extrusion in the open manipulation airspace above source object!
-        if abs(cx - ox) < hx + 0.42 and abs(cy - oy) < hy + 0.42 and z_hi > obj_z_min - 0.008:
-            new_hi = obj_z_min - 0.012
-            if new_hi <= z_lo + 0.02:
-                continue
-            cz = 0.5 * (z_lo + new_hi)
-            hz = 0.5 * (new_hi - z_lo)
-        # Cap merged upper-shelf extrusion above destination surface tabletop!
-        if dest_surface is not None:
-            dc = dest_surface["center"]
-            dh = dest_surface["half_size"]
-            dtz = float(dest_surface["top_z"])
+        skip_vc = False
+        for dom in dyn_obj_list:
+            dox, doy = float(dom["center"][0]), float(dom["center"][1])
+            dzm = float(dom["z_min"])
+            z_lo, z_hi = cz - hz, cz + hz
+            if abs(cx - dox) < hx + 0.42 and abs(cy - doy) < hy + 0.42 and z_hi > dzm - 0.008:
+                new_hi = dzm - 0.012
+                if new_hi <= z_lo + 0.02:
+                    skip_vc = True
+                    break
+                cz = 0.5 * (z_lo + new_hi)
+                hz = 0.5 * (new_hi - z_lo)
+        if skip_vc:
+            continue
+        for surf in support_surfs:
+            dc = surf["center"]
+            dh = surf["half_size"]
+            dtz = float(surf["top_z"])
             if abs(cx - dc[0]) < hx + dh[0] + 0.12 and abs(cy - dc[1]) < hy + dh[1] + 0.12 and (cz + hz) > dtz - 0.008:
                 new_hi = dtz - 0.012
                 if new_hi <= (cz - hz) + 0.02:
-                    continue
+                    skip_vc = True
+                    break
                 z_lo2 = cz - hz
                 cz = 0.5 * (z_lo2 + new_hi)
                 hz = 0.5 * (new_hi - z_lo2)
+        if skip_vc:
+            continue
         cg = wb.add_geom()
         cg.name = f"scene_vcol_{idx:03d}"
         cg.type = mujoco.mjtGeom.mjGEOM_BOX
@@ -172,23 +221,27 @@ def build_true_contact_inspire_room_scene(
         cg.rgba = [0.2, 0.5, 0.9, 0.0]
         added_vcols += 1
 
-    # Exact-height object-only support pads (contype=1, conaffinity=8 -> ONLY supports object, zero robot interference!)
-    sp_src = wb.add_geom()
-    sp_src.name = "obj_support_src"
-    sp_src.type = mujoco.mjtGeom.mjGEOM_BOX
-    sp_src.pos = [ox, oy, obj_z_min - 0.005]
-    sp_src.size = [0.22, 0.22, 0.005]
-    sp_src.contype = 1
-    sp_src.conaffinity = 8
-    sp_src.friction = [1.0, 0.02, 0.002]
-    sp_src.rgba = [0.0, 0.0, 0.0, 0.0]
+    # Exact-height object-only support pads (contype=1, conaffinity=8 -> ONLY supports objects, zero robot interference!)
+    pad_half = 0.34 if len(dyn_obj_list) > 1 else 0.22
+    for di, dom in enumerate(dyn_obj_list):
+        dox, doy = float(dom["center"][0]), float(dom["center"][1])
+        dzm = float(dom["z_min"])
+        sp_src = wb.add_geom()
+        sp_src.name = "obj_support_src" if di == 0 else f"obj_support_dyn_{di:02d}"
+        sp_src.type = mujoco.mjtGeom.mjGEOM_BOX
+        sp_src.pos = [dox, doy, dzm - 0.005]
+        sp_src.size = [pad_half, pad_half, 0.005]
+        sp_src.contype = 1
+        sp_src.conaffinity = 8
+        sp_src.friction = [1.0, 0.02, 0.002]
+        sp_src.rgba = [0.0, 0.0, 0.0, 0.0]
 
-    if dest_surface is not None:
-        dc = dest_surface["center"]
-        dh = dest_surface["half_size"]
-        dtz = float(dest_surface["top_z"])
+    for si, surf in enumerate(support_surfs):
+        dc = surf["center"]
+        dh = surf["half_size"]
+        dtz = float(surf["top_z"])
         sp_dst = wb.add_geom()
-        sp_dst.name = "obj_support_dst"
+        sp_dst.name = "obj_support_dst" if si == 0 else f"obj_support_surf_{si:02d}"
         sp_dst.type = mujoco.mjtGeom.mjGEOM_BOX
         sp_dst.pos = [float(dc[0]), float(dc[1]), dtz - 0.005]
         sp_dst.size = [float(dh[0]) + 0.04, float(dh[1]) + 0.04, 0.005]
@@ -197,53 +250,65 @@ def build_true_contact_inspire_room_scene(
         sp_dst.friction = [1.2, 0.03, 0.003]
         sp_dst.rgba = [0.0, 0.0, 0.0, 0.0]
         # Solid table-body collider under destination tabletop (`z=[0, top_z-0.02]`) so legs physically stay outside table!
-        tb_dst = wb.add_geom()
-        tb_dst.name = "dest_table_solid_body"
-        tb_dst.type = mujoco.mjtGeom.mjGEOM_BOX
-        tb_dst.pos = [float(dc[0]), float(dc[1]), 0.5 * (dtz - 0.02)]
-        tb_dst.size = [float(dh[0]) - 0.02, float(dh[1]) - 0.02, 0.5 * (dtz - 0.02)]
-        tb_dst.contype = 33
-        tb_dst.conaffinity = 63
-        tb_dst.rgba = [0.0, 0.0, 0.0, 0.0]
+        if dtz > 0.15 and float(dh[0]) > 0.08 and float(dh[1]) > 0.08:
+            tb_dst = wb.add_geom()
+            tb_dst.name = "dest_table_solid_body" if si == 0 else f"surf_solid_body_{si:02d}"
+            tb_dst.type = mujoco.mjtGeom.mjGEOM_BOX
+            tb_dst.pos = [float(dc[0]), float(dc[1]), 0.5 * (dtz - 0.02)]
+            tb_dst.size = [float(dh[0]) - 0.02, float(dh[1]) - 0.02, 0.5 * (dtz - 0.02)]
+            tb_dst.contype = 33
+            tb_dst.conaffinity = 63
+            tb_dst.rgba = [0.0, 0.0, 0.0, 0.0]
 
-    # Real native interactive object as free rigid body matching EXACT STL extents!
-    box = wb.add_body()
-    box.name = "carry_box"
-    box.pos = [ox, oy, obj_z_min + 0.5 * osz + 0.001]
-    bj = box.add_freejoint()
-    bj.name = "carry_box_free"
+    # Instantiate EVERY live dynamic interactive object as an independent freejoint rigid body matching EXACT STL extents!
+    dyn_spec_records: list[tuple[str, str, str, dict[str, Any]]] = []
+    for di, dom in enumerate(dyn_obj_list):
+        doid = str(dom["id"])
+        dox, doy = float(dom["center"][0]), float(dom["center"][1])
+        dsx, dsy, dsz = [float(v) for v in dom["size_m"]]
+        dzm = float(dom["z_min"])
+        bname = "carry_box" if di == 0 else f"dyn_obj_{di:02d}"
+        jname = "carry_box_free" if di == 0 else f"dyn_obj_free_{di:02d}"
+        gname = "carry_box_geom" if di == 0 else f"dyn_obj_geom_{di:02d}"
+        box = wb.add_body()
+        box.name = bname
+        box.pos = [dox, doy, dzm + 0.5 * dsz + 0.001]
+        bj = box.add_freejoint()
+        bj.name = jname
 
-    cg_o = box.add_geom()
-    cg_o.name = "carry_box_geom"
-    # Use tight box for boxy/sculpture props or cylinder for round vases/bottles matching exact STL extents!
-    aspect = max(osx, osy) / max(1e-4, min(osx, osy))
-    if aspect > 1.25:
-        cg_o.type = mujoco.mjtGeom.mjGEOM_BOX
-        cg_o.size = [0.5 * osx, 0.5 * osy, 0.5 * osz]
-    else:
-        cg_o.type = mujoco.mjtGeom.mjGEOM_CYLINDER
-        cg_o.size = [0.5 * min(osx, osy), 0.5 * osz, 0.0]
-    cg_o.mass = float(np.clip(detach_obj_meta.get("mass_kg", 0.22), 0.16, 0.28))
-    cg_o.contype = 8
-    cg_o.conaffinity = 45  # collides with support(1), Inspire hands(4), obj(8), scene_vcol(32)!
-    cg_o.friction = [2.8, 0.12, 0.012]
-    cg_o.solref = [0.012, 1.35]
-    cg_o.solimp = [0.95, 0.995, 0.001, 0.5, 2.0]
-    cg_o.rgba = [detach_obj_meta["rgba"][0], detach_obj_meta["rgba"][1], detach_obj_meta["rgba"][2], 0.0]
+        cg_o = box.add_geom()
+        cg_o.name = gname
+        aspect = max(dsx, dsy) / max(1e-4, min(dsx, dsy))
+        if aspect > 1.25:
+            cg_o.type = mujoco.mjtGeom.mjGEOM_BOX
+            cg_o.size = [0.5 * dsx, 0.5 * dsy, 0.5 * dsz]
+        else:
+            cg_o.type = mujoco.mjtGeom.mjGEOM_CYLINDER
+            cg_o.size = [0.5 * min(dsx, dsy), 0.5 * dsz, 0.0]
+        cg_o.mass = float(np.clip(dom.get("mass_kg", 0.22), 0.16, 0.28))
+        cg_o.contype = 8
+        cg_o.conaffinity = 45  # collides with support(1), Inspire hands(4), obj(8), scene_vcol(32)!
+        cg_o.friction = [2.8, 0.12, 0.012]
+        cg_o.solref = [0.012, 1.35]
+        cg_o.solimp = [0.95, 0.995, 0.001, 0.5, 2.0]
+        rgba_o = list(dom.get("rgba", [0.75, 0.72, 0.68, 1.0]))
+        cg_o.rgba = [rgba_o[0], rgba_o[1], rgba_o[2], 0.0]
 
-    stl_p = cdir / detach_obj_meta["stl"]
-    if stl_p.exists():
-        om = spec.add_mesh()
-        om.name = "in_situ_obj_mesh"
-        om.file = str(stl_p)
-        vg_o = box.add_geom()
-        vg_o.name = "in_situ_obj_vis"
-        vg_o.type = mujoco.mjtGeom.mjGEOM_MESH
-        vg_o.meshname = "in_situ_obj_mesh"
-        vg_o.contype = 0
-        vg_o.conaffinity = 0
-        vg_o.density = 0.0
-        vg_o.rgba = list(detach_obj_meta["rgba"])
+        stl_p = cdir / dom["stl"]
+        if stl_p.exists():
+            mname = "in_situ_obj_mesh" if di == 0 else f"dyn_obj_mesh_{di:02d}"
+            om = spec.add_mesh()
+            om.name = mname
+            om.file = str(stl_p)
+            vg_o = box.add_geom()
+            vg_o.name = "in_situ_obj_vis" if di == 0 else f"dyn_obj_vis_{di:02d}"
+            vg_o.type = mujoco.mjtGeom.mjGEOM_MESH
+            vg_o.meshname = mname
+            vg_o.contype = 0
+            vg_o.conaffinity = 0
+            vg_o.density = 0.0
+            vg_o.rgba = rgba_o
+        dyn_spec_records.append((doid, bname, jname, dom))
 
     model = spec.compile()
     # Strengthen Inspire finger actuator gains for rock-solid pure-physics force closure!
@@ -285,16 +350,35 @@ def build_true_contact_inspire_room_scene(
         if jn:
             jname_to_act[jn] = ai
 
-    obj_jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "carry_box_free")
-    obj_qadr = int(model.jnt_qposadr[obj_jid])
-    obj_vadr = int(model.jnt_dofadr[obj_jid])
     model.dof_damping[:6] = 0.0
     model.dof_armature[:6] = 0.0
-    model.dof_damping[obj_vadr : obj_vadr + 6] = 0.0
-    model.dof_armature[obj_vadr : obj_vadr + 6] = 0.0
 
-    scene_vcol_ids, robot_geom_ids, hand_geom_ids, obj_geom_ids, support_geom_ids = set(), set(), set(), set(), set()
-    obj_bid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, "carry_box")
+    dyn_objects: dict[str, dict[str, Any]] = {}
+    bid_to_dyn_id: dict[int, str] = {}
+    for doid, bname, jname, dom in dyn_spec_records:
+        djid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, jname)
+        dqadr = int(model.jnt_qposadr[djid])
+        dvadr = int(model.jnt_dofadr[djid])
+        dbid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, bname)
+        model.dof_damping[dvadr : dvadr + 6] = 0.0
+        model.dof_armature[dvadr : dvadr + 6] = 0.0
+        dyn_objects[doid] = {
+            "id": doid,
+            "body_name": bname,
+            "joint_name": jname,
+            "bid": dbid,
+            "qadr": dqadr,
+            "vadr": dvadr,
+            "geom_ids": set(),
+            "meta": dom,
+        }
+        bid_to_dyn_id[dbid] = doid
+
+    prim_dyn = dyn_objects[str(detach_obj_meta["id"])]
+    obj_qadr, obj_vadr, obj_bid = prim_dyn["qadr"], prim_dyn["vadr"], prim_dyn["bid"]
+
+    scene_vcol_ids, robot_geom_ids, hand_geom_ids, support_geom_ids = set(), set(), set(), set()
+    all_dyn_geom_ids: set[int] = set()
     for gid in range(model.ngeom):
         gname = mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, gid) or ""
         bid = int(model.geom_bodyid[gid])
@@ -303,12 +387,14 @@ def build_true_contact_inspire_room_scene(
             scene_vcol_ids.add(gid)
         elif gname.startswith("obj_support_"):
             support_geom_ids.add(gid)
-        elif bid == obj_bid:
-            obj_geom_ids.add(gid)
+        elif bid in bid_to_dyn_id:
+            dyn_objects[bid_to_dyn_id[bid]]["geom_ids"].add(gid)
+            all_dyn_geom_ids.add(gid)
         elif bname != "world":
             robot_geom_ids.add(gid)
             if bname.startswith("L_") or bname.startswith("R_"):
                 hand_geom_ids.add(gid)
+    obj_geom_ids = set(prim_dyn["geom_ids"])
 
     meta = {
         "compiled": compiled,
@@ -318,6 +404,8 @@ def build_true_contact_inspire_room_scene(
         "obj_qadr": obj_qadr,
         "obj_vadr": obj_vadr,
         "obj_bid": obj_bid,
+        "dyn_objects": dyn_objects,
+        "all_dyn_geom_ids": all_dyn_geom_ids,
         "scene_vcol_ids": scene_vcol_ids,
         "support_geom_ids": support_geom_ids,
         "robot_geom_ids": robot_geom_ids,
@@ -1467,7 +1555,25 @@ def _select_scene_target_from_plan(
     reroute_map: dict[str, dict[str, Any]] = {}
     for act in actions:
         a = dict(act)
-        if a["action"] == "in_situ_pick_carry_place":
+        if a["action"] == "push_object" and "entity" in a:
+            ent = a["entity"]
+            af = affordances.get(ent["id"], {})
+            if not af.get("reachable_for_true_contact", False):
+                rec = replan_helper.replan_on_grasp_failure(
+                    plan, a, {"failure_code": "GRASP_UNREACHABLE_FOR_TRUE_CONTACT", "reason": af.get("reach_status", "too far from table edge")}, scene, affordances
+                )
+                print(
+                    f"  [GRASP-AWARE LLM AUTO-REPLAN] Push target '{ent['id']}' unreachable (dock={af.get('dock_dist_m', 9.9):.2f}m) -> "
+                    f"{rec['recovery_note']}",
+                    flush=True,
+                )
+                orig_id = ent["id"]
+                a = rec["updated_action"]
+                ent = a["entity"]
+                reroute_map[orig_id] = ent
+            if ent["id"] in obj_by_id:
+                chosen_obj = obj_by_id[ent["id"]]
+        elif a["action"] == "in_situ_pick_carry_place":
             ent = a["entity"]
             af = affordances.get(ent["id"], {})
             if not af.get("reachable_for_true_contact", False):

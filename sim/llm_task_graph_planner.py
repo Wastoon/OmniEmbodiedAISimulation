@@ -174,6 +174,7 @@ class LLMTaskGraphPlanner:
         prompt: str,
         scene: dict[str, Any],
         affordances: dict[str, dict[str, Any]] | None = None,
+        last_entity: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         from w16_open_scene_agent import parse_open_instruction
 
@@ -217,7 +218,7 @@ class LLMTaskGraphPlanner:
                 print(f"  [LLMTaskGraphPlanner] LLM parse fallback ({e})", flush=True)
 
         # Deterministic Multi-Clause Fallback enriched with DexGraspAnything affordances!
-        fb = parse_open_instruction(prompt, scene, use_llm=False)
+        fb = parse_open_instruction(prompt, scene, use_llm=False, last_entity=last_entity)
         fb["actions"] = self._enrich_actions_with_affordances(fb["actions"], affordances)
         fb["backend"] = "OpenScenePlannerV2(MultiClause+DexGraspAffordance)"
         return fb
