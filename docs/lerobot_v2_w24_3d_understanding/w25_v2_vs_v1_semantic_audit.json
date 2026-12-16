@@ -1,0 +1,230 @@
+[
+  {
+    "episode_index": 0,
+    "episode_id": "w23_ep00_ai55_multi_obj_chain",
+    "scene_name": "ai55_002_lounge_v2",
+    "v2_pipeline_counts": {
+      "raw_gd": 604,
+      "rej_robot": 66,
+      "rej_neg_siglip": 276,
+      "rej_3d_prior": 18,
+      "kept": 110,
+      "track_vote_smoothed": 0
+    },
+    "v1_before": {
+      "total_dets": 201,
+      "robot_arm_fp_count": 31,
+      "robot_arm_fp_pct": 15.4,
+      "merged_phrase_count": 31,
+      "merged_phrase_pct": 15.4,
+      "low_siglip_count": 95,
+      "low_siglip_pct": 47.3,
+      "prior_3d_violation_count": 75,
+      "prior_3d_violation_pct": 37.3,
+      "mean_siglip_conf": 0.544
+    },
+    "v2_after": {
+      "total_dets": 110,
+      "robot_arm_fp_count": 0,
+      "robot_arm_fp_pct": 0.0,
+      "merged_phrase_count": 0,
+      "merged_phrase_pct": 0.0,
+      "low_siglip_count": 0,
+      "low_siglip_pct": 0.0,
+      "prior_3d_violation_count": 0,
+      "prior_3d_violation_pct": 0.0,
+      "mean_siglip_conf": 0.913
+    },
+    "wall_s": 157.8
+  },
+  {
+    "episode_index": 1,
+    "episode_id": "w23_ep01_ai55_unseen_bottle395",
+    "scene_name": "ai55_002_lounge_v2",
+    "v2_pipeline_counts": {
+      "raw_gd": 671,
+      "rej_robot": 72,
+      "rej_neg_siglip": 252,
+      "rej_3d_prior": 37,
+      "kept": 139,
+      "track_vote_smoothed": 1
+    },
+    "v1_before": {
+      "total_dets": 207,
+      "robot_arm_fp_count": 46,
+      "robot_arm_fp_pct": 22.2,
+      "merged_phrase_count": 28,
+      "merged_phrase_pct": 13.5,
+      "low_siglip_count": 82,
+      "low_siglip_pct": 39.6,
+      "prior_3d_violation_count": 85,
+      "prior_3d_violation_pct": 41.1,
+      "mean_siglip_conf": 0.589
+    },
+    "v2_after": {
+      "total_dets": 139,
+      "robot_arm_fp_count": 1,
+      "robot_arm_fp_pct": 0.7,
+      "merged_phrase_count": 0,
+      "merged_phrase_pct": 0.0,
+      "low_siglip_count": 0,
+      "low_siglip_pct": 0.0,
+      "prior_3d_violation_count": 0,
+      "prior_3d_violation_pct": 0.0,
+      "mean_siglip_conf": 0.933
+    },
+    "wall_s": 183.5
+  },
+  {
+    "episode_index": 2,
+    "episode_id": "w23_ep02_ai043_paperbag_push",
+    "scene_name": "ai043_kitchen_v2",
+    "v2_pipeline_counts": {
+      "raw_gd": 565,
+      "rej_robot": 22,
+      "rej_neg_siglip": 146,
+      "rej_3d_prior": 37,
+      "kept": 196,
+      "track_vote_smoothed": 9
+    },
+    "v1_before": {
+      "total_dets": 222,
+      "robot_arm_fp_count": 2,
+      "robot_arm_fp_pct": 0.9,
+      "merged_phrase_count": 26,
+      "merged_phrase_pct": 11.7,
+      "low_siglip_count": 56,
+      "low_siglip_pct": 25.2,
+      "prior_3d_violation_count": 72,
+      "prior_3d_violation_pct": 32.4,
+      "mean_siglip_conf": 0.716
+    },
+    "v2_after": {
+      "total_dets": 196,
+      "robot_arm_fp_count": 0,
+      "robot_arm_fp_pct": 0.0,
+      "merged_phrase_count": 0,
+      "merged_phrase_pct": 0.0,
+      "low_siglip_count": 0,
+      "low_siglip_pct": 0.0,
+      "prior_3d_violation_count": 2,
+      "prior_3d_violation_pct": 1.0,
+      "mean_siglip_conf": 0.953
+    },
+    "wall_s": 168.8
+  },
+  {
+    "episode_index": 3,
+    "episode_id": "w23_ep03_ai043_bowl_touch_cheer",
+    "scene_name": "ai043_kitchen_v2",
+    "v2_pipeline_counts": {
+      "raw_gd": 707,
+      "rej_robot": 5,
+      "rej_neg_siglip": 116,
+      "rej_3d_prior": 38,
+      "kept": 243,
+      "track_vote_smoothed": 13
+    },
+    "v1_before": {
+      "total_dets": 221,
+      "robot_arm_fp_count": 0,
+      "robot_arm_fp_pct": 0.0,
+      "merged_phrase_count": 44,
+      "merged_phrase_pct": 19.9,
+      "low_siglip_count": 37,
+      "low_siglip_pct": 16.7,
+      "prior_3d_violation_count": 68,
+      "prior_3d_violation_pct": 30.8,
+      "mean_siglip_conf": 0.807
+    },
+    "v2_after": {
+      "total_dets": 243,
+      "robot_arm_fp_count": 0,
+      "robot_arm_fp_pct": 0.0,
+      "merged_phrase_count": 0,
+      "merged_phrase_pct": 0.0,
+      "low_siglip_count": 0,
+      "low_siglip_pct": 0.0,
+      "prior_3d_violation_count": 2,
+      "prior_3d_violation_pct": 0.8,
+      "mean_siglip_conf": 0.973
+    },
+    "wall_s": 264.4
+  },
+  {
+    "episode_index": 4,
+    "episode_id": "w23_ep04_studio_box32_toy_chain",
+    "scene_name": "usd_3fo4_studio_v2",
+    "v2_pipeline_counts": {
+      "raw_gd": 398,
+      "rej_robot": 28,
+      "rej_neg_siglip": 205,
+      "rej_3d_prior": 27,
+      "kept": 64,
+      "track_vote_smoothed": 0
+    },
+    "v1_before": {
+      "total_dets": 218,
+      "robot_arm_fp_count": 21,
+      "robot_arm_fp_pct": 9.6,
+      "merged_phrase_count": 18,
+      "merged_phrase_pct": 8.3,
+      "low_siglip_count": 103,
+      "low_siglip_pct": 47.2,
+      "prior_3d_violation_count": 82,
+      "prior_3d_violation_pct": 37.6,
+      "mean_siglip_conf": 0.491
+    },
+    "v2_after": {
+      "total_dets": 64,
+      "robot_arm_fp_count": 0,
+      "robot_arm_fp_pct": 0.0,
+      "merged_phrase_count": 0,
+      "merged_phrase_pct": 0.0,
+      "low_siglip_count": 0,
+      "low_siglip_pct": 0.0,
+      "prior_3d_violation_count": 0,
+      "prior_3d_violation_pct": 0.0,
+      "mean_siglip_conf": 0.896
+    },
+    "wall_s": 508.6
+  },
+  {
+    "episode_index": 5,
+    "episode_id": "w23_ep05_studio_horse_toy24_chain",
+    "scene_name": "usd_3fo4_studio_v2",
+    "v2_pipeline_counts": {
+      "raw_gd": 360,
+      "rej_robot": 6,
+      "rej_neg_siglip": 217,
+      "rej_3d_prior": 21,
+      "kept": 48,
+      "track_vote_smoothed": 0
+    },
+    "v1_before": {
+      "total_dets": 222,
+      "robot_arm_fp_count": 15,
+      "robot_arm_fp_pct": 6.8,
+      "merged_phrase_count": 10,
+      "merged_phrase_pct": 4.5,
+      "low_siglip_count": 109,
+      "low_siglip_pct": 49.1,
+      "prior_3d_violation_count": 77,
+      "prior_3d_violation_pct": 34.7,
+      "mean_siglip_conf": 0.505
+    },
+    "v2_after": {
+      "total_dets": 48,
+      "robot_arm_fp_count": 0,
+      "robot_arm_fp_pct": 0.0,
+      "merged_phrase_count": 0,
+      "merged_phrase_pct": 0.0,
+      "low_siglip_count": 0,
+      "low_siglip_pct": 0.0,
+      "prior_3d_violation_count": 0,
+      "prior_3d_violation_pct": 0.0,
+      "mean_siglip_conf": 0.872
+    },
+    "wall_s": 511.6
+  }
+]
