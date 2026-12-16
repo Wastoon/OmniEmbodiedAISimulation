@@ -2,8 +2,8 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**三十大核心里程碑（Week 1 ~ Week 25 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18–22 零瞬移纯物理真接触 & 扩散抓握 & 路线 1/2/3 → Week 23 三套静态房间 MuJoCo 水密网格破面修复 + 3 场景 × 6 条自然语言 Rerun `.rrd` & 4 宫格 PBR 视频 → Week 24 纯传感器零特权逐帧 3D 场景理解 4 阶段核心库 + 可插拔 `qwen25vl | gemini | geometry_only` → Week 25 v2 语义提准流水线：双视角去畸变 94° 针孔检测 + 机器人自遮罩前置过滤 + `SigLIP` 多类 N 选 1 含 6 负类拒识 + 3D OBB 物理尺寸门控 + 跨帧 `track_id` 多数投票，三场景 6 轨迹平均 `SigLIP` 从 `0.491–0.807` 跃升至 `0.872–0.973`、低分噪声 `49.1% → 0.0%`、串词错标 `19.9% → 0.0%`、机械臂误检 `22.2% → 0.0–0.7%`、3D 尺寸违背 `41.1% → 0.0–1.0%`！）**，并配套完整量化基准表与技术复盘长文：
-> 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
+本项目已完成**三十一大核心里程碑（Week 1 ~ Week 26 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18–22 零瞬移纯物理真接触 & 扩散抓握 & 路线 1/2/3 → Week 23 三套静态房间 MuJoCo 水密网格破面修复 + 3 场景 × 6 条自然语言 Rerun `.rrd` & 4 宫格 PBR 视频 → Week 24 纯传感器零特权逐帧 3D 场景理解 4 阶段核心库 + 可插拔 `qwen25vl | gemini | geometry_only` → Week 25 v2 语义提准流水线：双视角去畸变 94° 针孔检测 + 机器人自遮罩前置过滤 + `SigLIP` 多类 N 选 1 含 6 负类拒识 + 3D OBB 物理尺寸门控 + 跨帧 `track_id` 多数投票 → Week 26 GitHub 网页原生多视角 × 多模态全通道可视化画廊：无需安装 Rerun 即可直接在浏览器预览 3 套真实场景全部 12 个同步传感器通道、纯传感器 3D 点云/OBB BEV、25 Hz 41-DoF Parquet 运动学曲线与零幻觉 3D Caption/QA！）**，并配套完整量化基准表与技术复盘长文：
+> 🖼️ **[多视角 × 多模态全通道数据集 GitHub 可视化画廊 (`docs/MULTIMODAL_GALLERY.md`)](docs/MULTIMODAL_GALLERY.md)** ｜ 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
 2. **Milestone 2 — Unitree G1 12-DoF 人形双足行走（Week 2）**：非对称 Actor-Critic（47D 盲态 Actor / 50D 特权 Critic）+ 0.8s 交替步态相位时钟 → MuJoCo 4.1.0 一次零样本跨引擎迁移（`cmd_vx=0.7` 误差仅 1.7%，质心误差仅 0.6 mm，3 次 +42 N / -42 N / 45 N 推搡 600/600 步全存活）。
@@ -84,10 +84,51 @@
 30. **Milestone 30 — v2 高精度零特权 2D/3D 语义提准流水线（去畸变针孔切片 + 机器人自遮罩 + `SigLIP` N 选 1 负类拒识 + 3D OBB 物理先验 + 跨帧 `track_id` 投票，Week 25）**：
     - **系统根治 v1 2D 语义 4 大错标根因（`sim/w25_v2_semantic_grounding.py`）**：① 先将 `160°` 强畸变鱼眼精确反投影展开为 **2 张无畸变 `94°` 针孔视图（`yaw = ±34°`，覆盖 `164°` 水平视野且无黑边）** 批处理送入 `GroundingDINO-tiny` 再精确映射回鱼眼坐标；② 利用机器人自身 URDF/运动学自遮罩剔除重叠 `> 30%` 的机械臂/手掌误检；③ 从无畸变针孔视图裁图，基于**全标准原子词表 + 6 个显式硬负类**（机械臂、白墙/拱门、空门框、空地板、百叶窗、黑边）做 `SigLIP` 多类 N 选 1 竞争重分类与正负边际过滤（彻底消灭 `"kitchen counter dining table dining"` 粘连词组）；④ 引入 3D OBB 物理尺寸/高度先验门控（`CLASS_3D_PRIORS`）与跨帧 `track_id` 加权多数投票；
     - **全三场景 × 6 条轨迹（`216` 帧）同帧前后实证对比（[`docs/lerobot_v2_w24_3d_understanding/w25_v2_vs_v1_semantic_audit.json`](docs/lerobot_v2_w24_3d_understanding/w25_v2_vs_v1_semantic_audit.json)）**：平均 `SigLIP` 置信度从 **`0.491–0.807` 飙升至 `0.872–0.973`**，低分噪声（`<0.45`）从 **`16.7%–49.1%` 归零至 `0.0%`**，粘连串词从 **`4.5%–19.9%` 归零至 `0.0%`**，机械臂误检从 **`6.8%–22.2%` 压至 `0.0%–0.7%`**，3D 尺寸违背从 **`30.8%–41.1%` 压至 `0.0%–1.0%`**！并同步用干净 v2 检测结果重建全部 6 条 `understanding_3d.jsonl`（`800` 个纯净 3D OBB、`3,359` 条 3D 关系、`750` 组 3D QA、`216/216 = 100%` 校验通过）与 3 套 Rerun `.rrd`！
+31. **Milestone 31 — GitHub 网页原生多视角 × 多模态全通道数据展示画廊（无需安装 Rerun，直接在线浏览 3 套场景 × 12 同步模态，Week 26）**：
+    - **10 通道动态同步仪表盘（`.gif` + 1440×860 高清 `.mp4`，`sim/w26_build_github_multimodal_gallery.py`）**：一次性把 **3 同步 PBR 相机视角**（`third_person` + `head_fisheye 160°` 叠加 v2 Set-of-Mark 框 + `chest_fisheye 160°` Inspire 五指特写）、**4 路头部稠密传感器通道**（米制深度 `Depth` + 世界系表面法向 `World Normals` + 稠密光流 `Optical Flow` + 实例分割 `Instance Seg`）、**纯传感器反投影 3D 点云 + PCA 3D OBB + 法向支撑面动态俯视图（BEV）**、41-DoF 状态遥测 HUD 与双语 3D Caption/QA 同步合成至单画面；
+    - **12 通道全分辨率单帧全景图板（`1600×1080` PNG）+ 独立数据浏览页（[`docs/MULTIMODAL_GALLERY.md`](docs/MULTIMODAL_GALLERY.md)）**：进一步补充展示去畸变左右 `94°` 针孔视图、胸部 Depth/Seg 分屏、**真实 25 Hz 41-DoF Parquet 关节/手指开度与真接触持握区间波形图**，以及可折叠展开的 `understanding_3d.jsonl` / `spatial_qa_pairs` 原始标注 JSON，彻底实现 GitHub 网页零门槛全模态审阅！
 
 ---
 
 ## 🎬 效果展示
+
+### Week 26：GitHub 网页原生多视角 × 多模态全通道数据展示（无需安装 Rerun，Milestone 31）
+
+> 🖼️ **完整 12 通道全分辨率大图板 + 去畸变左右针孔视图 + 25 Hz 41-DoF Parquet 关节波形 + 原始 JSONL 标注展开查看，请直达独立画廊页 👉 [`docs/MULTIMODAL_GALLERY.md`](docs/MULTIMODAL_GALLERY.md)**
+
+| 场景资产 | 10 通道同步内容（3 视角 PBR + Depth/Normal/Flow/Seg + 动态 3D OBB BEV + 3D Caption/QA） | 12 通道全分辨率单帧全景图板（含左右去畸变 94° 针孔 & 41-DoF Parquet 波形） | Rerun 交互 `.rrd` |
+|---|---|---|---|
+| **AI55_002 Wine Lounge** (`ep00`) | [🎬 1440×860 HD MP4 (`4.04 MB`)](assets/w26_ai55_10ch_multimodal_v2.mp4) | [🖼️ 12-Panel Board (`0.97 MB`)](assets/w26_multimodal_board_ai55.png) | [`w24_3d`](docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep00_ai55_multi_obj_chain.rrd) · [`w23_full`](docs/lerobot_v2_w23_multiscene/w23_ep00_ai55_multi_obj_chain.rrd) |
+| **AI043_001 Nordic Kitchen** (`ep02`) | [🎬 1440×860 HD MP4 (`3.09 MB`)](assets/w26_ai043_10ch_multimodal_v2.mp4) | [🖼️ 12-Panel Board (`0.80 MB`)](assets/w26_multimodal_board_ai043.png) | [`w24_3d`](docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep02_ai043_paperbag_push.rrd) · [`w23_full`](docs/lerobot_v2_w23_multiscene/w23_ep02_ai043_paperbag_push.rrd) |
+| **3FO4K5IX34GN OpenUSD Studio** (`ep04`) | [🎬 1440×860 HD MP4 (`3.00 MB`)](assets/w26_studio_10ch_multimodal_v2.mp4) | [🖼️ 12-Panel Board (`0.87 MB`)](assets/w26_multimodal_board_studio.png) | [`w24_3d`](docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep04_studio_box32_toy_chain.rrd) · [`w23_full`](docs/lerobot_v2_w23_multiscene/w23_ep04_studio_box32_toy_chain.rrd) |
+
+- **Scene 1 — `AI55_002` Wine Lounge（10 通道实时同步预览）** · [🎬 HD MP4](assets/w26_ai55_10ch_multimodal_v2.mp4) · [🖼️ 12 通道全分辨率图板](assets/w26_multimodal_board_ai55.png)
+
+![Week 26 AI55_002 Lounge 10-Channel Multi-View Multi-Modal Showcase](assets/w26_ai55_10ch_multimodal_v2.gif)
+
+- **Scene 2 — `AI043_001` Nordic Kitchen（10 通道实时同步预览）** · [🎬 HD MP4](assets/w26_ai043_10ch_multimodal_v2.mp4) · [🖼️ 12 通道全分辨率图板](assets/w26_multimodal_board_ai043.png)
+
+![Week 26 AI043_001 Kitchen 10-Channel Multi-View Multi-Modal Showcase](assets/w26_ai043_10ch_multimodal_v2.gif)
+
+- **Scene 3 — `3FO4K5IX34GN` OpenUSD Studio（10 通道实时同步预览）** · [🎬 HD MP4](assets/w26_studio_10ch_multimodal_v2.mp4) · [🖼️ 12 通道全分辨率图板](assets/w26_multimodal_board_studio.png)
+
+![Week 26 3FO4K5IX34GN Studio 10-Channel Multi-View Multi-Modal Showcase](assets/w26_studio_10ch_multimodal_v2.gif)
+
+<details>
+<summary><b>🖼️ 展开直接在首页查看 3 张 12 通道全分辨率全景图板（含左右去畸变 94° 针孔视图 + 胸部 Depth/Seg + 25 Hz 41-DoF Parquet 运动学曲线）</b></summary>
+
+#### AI55_002 Wine Lounge (`1600×1080`)
+![AI55_002 12-Panel Full-Modality Board](assets/w26_multimodal_board_ai55.png)
+
+#### AI043_001 Nordic Kitchen (`1600×1080`)
+![AI043_001 12-Panel Full-Modality Board](assets/w26_multimodal_board_ai043.png)
+
+#### 3FO4K5IX34GN OpenUSD Studio (`1600×1080`)
+![3FO4K5IX34GN 12-Panel Full-Modality Board](assets/w26_multimodal_board_studio.png)
+
+</details>
+
+---
 
 ### Week 25：v2 零特权 2D/3D 语义提准实测对比（修复前 v1 vs 修复后 v2，Milestone 30）
 
