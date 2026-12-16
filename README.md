@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**二十八大核心里程碑（Week 1 ~ Week 23 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18 零瞬移纯物理真接触 → Week 19 Plan B 原生 Inspire 五指物理引导扩散模型 `DexGraspAnything-Inspire` ONNX → Week 20 v1/v2 41-DoF MoE 双足扎根验证 → Week 21 全量公开 Adobe `HUMOTO-70` 镜像对称 `Omni-NSM v7` → Week 22 路线 1/2/3 三路线闭环 + 单窗口多物体切换 → Week 23 彻底修复三套静态房间 MuJoCo STL 破面与法线翻转 + 全三场景 × 多条自然语言 LeRobot v2 / `6` 个交互 Rerun `.rrd` (`8,485` 帧 @ 25 Hz / `216` V100 SAPIEN 3 PBR 关键帧 / `1,291` 零特权 VLM 检测) + 三场景 4 宫格多模态 PBR 高清展示视频！）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**二十九大核心里程碑（Week 1 ~ Week 24 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18 零瞬移纯物理真接触 → Week 19 Plan B 原生 Inspire 五指物理引导扩散模型 `DexGraspAnything-Inspire` ONNX → Week 20 v1/v2 41-DoF MoE 双足扎根验证 → Week 21 全量公开 Adobe `HUMOTO-70` 镜像对称 `Omni-NSM v7` → Week 22 路线 1/2/3 三路线闭环 + 单窗口多物体切换 → Week 23 三套静态房间 MuJoCo 水密网格破面修复 + 3 场景 × 6 条自然语言 LeRobot v2 / Rerun `.rrd` & 4 宫格 PBR 视频 → Week 24 纯传感器零特权逐帧 3D 场景理解 4 阶段核心库 + 可插拔 `--vlm_backend qwen25vl | gemini | geometry_only` 零幻觉双语稠密 Caption & 3D Spatial QA 引擎，横跨三场景 216 关键帧重构 `1,219` 个像素级 3D OBB、`754` 个世界系法向支撑面、`5,289` 条可见 3D 空间拓扑与 `861` 组 3D QA、`100%` 几何校验通过！）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -78,10 +78,33 @@
 28. **Milestone 28 — 三套静态房间 MuJoCo 网格破面彻底修复（拓扑保真 `DECIMATE COLLAPSE` + 负行列式镜像法线翻转修正）+ 全三场景 × 多条自然语言 LeRobot v2 / 6 个交互 Rerun `.rrd` & 4 宫格 PBR 高清视频（Week 23）**：
     - **根治 MuJoCo 静态房间严重破面（`sim/universal_scene_compiler.py` `--rebuild_visual_stls_only`）**：定位并根除旧导出器按等间隔步长抽删三角面（`np.linspace` 直接丢面致墙体/吧台碎成蜂窝）及负行列式镜像物体（`det < 0`）背面剔除两大根因；全面重构为 **Blender 拓扑保真 `DECIMATE (COLLAPSE)` + 表面积加权按物体整件分配面数（严格满足 MuJoCo 单 STL `≤ 200,000` 面硬限，绝不跨面跳删）+ 镜像法线绕序修正（修正 `AI043` 18 件与 `Studio` 2 件镜像家具）+ 高空吊灯剔除 + 建筑棚拍布光**，一次性重建并入库全部三套水密无破面静态房间 STL（`ai55_002_lounge_v2` `250k` 面、`ai043_kitchen_v2` `159k` 面、`usd_3fo4_studio_v2` `214k` 面，同机位前后对比见 [`assets/w23_mujoco_mesh_fix_before_after.png`](assets/w23_mujoco_mesh_fix_before_after.png)）！
     - **全三场景 × 6 条多自然语言零瞬移多模态数据集 + 6 个 Rerun `.rrd` + 3 套 Week-17 同款 4 宫格 PBR 视频（`sim/w23_record_multiscene_episodes.py` / `sim/w23_v100_batch_vlm_grounding.py` / `sim/w23_build_multiscene_lerobot_rerun.py`）**：将 `AI55_002`（酒廊）、`AI043_001`（北欧厨房）、`3FO4K5IX34GN`（OpenUSD 游乐厅）全部三套真实资产导出零残影公制 PBR `.glb` 部署至 V100 SAPIEN 3 Vulkan PBR，对每套场景录制 **2 条不同多自然语言指令（共 `6/6 = 100%` 全通 / `8,485` 帧 @ 25 Hz / `339.4 s` / `216` 个 3 视角 PBR 多模态关键帧 / `1,291` 个零特权 `GroundingDINO+SigLIP` 开放词表 2D/3D 检测，厨房 `SigLIP` 均值高达 `0.807`！）**，完整交付至 [`docs/lerobot_v2_w23_multiscene/`](docs/lerobot_v2_w23_multiscene/)（含 6 条 Parquet + 全部 JSONL + **6 个支持全房多物体同步运动的 Rerun `.rrd`**），并合成 **3 套 1280×820 4 宫格多模态 PBR 高清展示视频（`.mp4` + `.gif`）**！
+29. **Milestone 29 — 纯传感器零特权逐帧 3D 场景理解核心库（Stage 1–3）+ 可插拔 `--vlm_backend qwen25vl | gemini | geometry_only` 稠密标注与硬校验器（Stage 4，Week 24）**：
+    - **Stage 1–3 独立确定性几何理解核心库（`sim/w24_sensor_3d_understanding.py`，100% 零 `data.xpos` / 零 `compiled_scene.json` 场景物体特权！）**：纯基于 160° 鱼眼解析内参/外参、米制深度、深度反求世界系法向（实测水平地面法向 `[-0.002, -0.022, +0.899]`）、语义分割掩码、光流残差、零特权 2D BBox 与机器人本体位姿，逐帧完成 **① 像素级 3D 实例点云反投影 + XY PCA 定向 3D OBB 拟合 + 世界系法向表面分类与水平支撑台面提取（咖啡桌高度误差仅 `0.4 mm`！）+ RGB 主色/亮度外观提取 → ② `MultiFrame3DTracker` 跨帧世界系 3D 追踪、2.5 cm 体素点云多视角融合与动态交互/静态背景自动分离 → ③ 严格仅限当前视野可见物体的 3D Scene Graph（`supported_by` / `on_top_of` / `in_front_of` / `to_the_left_of` / `next_to` / `manipulating_or_grasping`）与 ScanQA/SpatialRGPT 风格 3D Spatial QA 派生**！
+    - **Stage 4 可插拔多模态 VLM 稠密标注与硬一致性校验器（`sim/w24_vlm_3d_captioner.py` / `sim/w24_run_3d_understanding_pipeline.py` / `sim/test_w24_3d_understanding.py`）**：命令行一键切换 `--vlm_backend qwen25vl`（`Qwen2.5-VL-3B/7B-Instruct` 离线本地多模态）｜`gemini`（新版官方 Google Gemini Interactions API `v1/interactions` `gemini-4-hydrogen` / `gemini-3.5-flash-lite` 严格 JSON Schema）｜`geometry_only`（纯几何零 LLM 高速引擎），采用 Set-of-Mark `[0]..[k]` 图像标注 + 结构化 3D 事实联合输入，并经 `verify_caption_against_geometry()` 强制拦截数值幻觉、持握矛盾与左右方位翻转（单元测试全通）；横跨全部 3 套场景 × 6 条轨迹（`216` 帧，总耗时仅 **`24.9 s`**）产出 **`1,219` 个像素重构 3D OBB、`754` 个法向水平支撑面、`5,289` 条可见 3D 空间关系与 `861` 组双语 3D Spatial QA（`216/216 = 100%` 一致性校验通过！）**，写入 `docs/lerobot_v2_w23_multiscene/annotations/episode_*/understanding_3d.jsonl` 并导出 **3 套含反投影彩色 3D 点云 + 拟合 3D OBB + 法向支撑面的 Rerun `.rrd`**（[`docs/lerobot_v2_w24_3d_understanding/`](docs/lerobot_v2_w24_3d_understanding/)）！
 
 ---
 
 ## 🎬 效果展示
+
+### Week 24：纯传感器零特权逐帧 3D 场景理解（Stage 1–3 确定性几何核心库 + Stage 4 可插拔 `qwen25vl | gemini | geometry_only` 稠密标注 & Rerun 3D 点云/OBB 回放，Milestone 29）
+
+> 🚀 **一键运行 & 在 Rerun 中查看纯传感器反投影的 3D 点云、PCA 3D OBB、法向支撑面与 3D Spatial QA**：
+> ```bash
+> conda activate embodied-mac
+> # 1) 在 Rerun 中交互查看三套场景的逐帧 3D 场景理解（彩色反投影 3D 点云 + 拟合 3D OBB + 法向支撑面 + 可见 3D Scene Graph + 双语稠密 Caption & QA）
+> rerun docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep00_ai55_multi_obj_chain.rrd    # AI55_002 酒廊 (6.37 MB)
+> rerun docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep02_ai043_paperbag_push.rrd    # AI043_001 厨房 (4.28 MB)
+> rerun docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep04_studio_box32_toy_chain.rrd # 3FO4K5IX34GN 游乐厅 (5.24 MB)
+>
+> # 2) 命令行一键切换三种 Stage 4 后端（qwen25vl / gemini / geometry_only）
+> python sim/w24_run_3d_understanding_pipeline.py --manifest_json <manifest.json> --dataset_root docs/lerobot_v2_w23_multiscene --out_rrd_dir docs/lerobot_v2_w24_3d_understanding --out_showcase_png assets/w24_framewise_3d_understanding_showcase.png --vlm_backend geometry_only
+> # 切本地 Qwen2.5-VL-3B/7B（V100 或充足磁盘本地）：--vlm_backend qwen25vl --qwen_model Qwen/Qwen2.5-VL-3B-Instruct
+> # 切新版 Gemini Interactions API（需 export GEMINI_API_KEY=...）：--vlm_backend gemini --gemini_model gemini-4-hydrogen
+> ```
+
+![Week 24 Frame-Wise Sensor-Driven 3D Scene Understanding Across All 3 Scenes](assets/w24_framewise_3d_understanding_showcase.png)
+
+---
 
 ### Week 23：全三场景 MuJoCo 水密网格破面修复 + 3 场景 × 6 条自然语言 LeRobot v2 / Rerun `.rrd` & 4 宫格多模态 PBR 高清视频库（Milestone 28）
 
