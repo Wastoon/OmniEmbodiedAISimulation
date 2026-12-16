@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**二十九大核心里程碑（Week 1 ~ Week 24 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18 零瞬移纯物理真接触 → Week 19 Plan B 原生 Inspire 五指物理引导扩散模型 `DexGraspAnything-Inspire` ONNX → Week 20 v1/v2 41-DoF MoE 双足扎根验证 → Week 21 全量公开 Adobe `HUMOTO-70` 镜像对称 `Omni-NSM v7` → Week 22 路线 1/2/3 三路线闭环 + 单窗口多物体切换 → Week 23 三套静态房间 MuJoCo 水密网格破面修复 + 3 场景 × 6 条自然语言 LeRobot v2 / Rerun `.rrd` & 4 宫格 PBR 视频 → Week 24 纯传感器零特权逐帧 3D 场景理解 4 阶段核心库 + 可插拔 `--vlm_backend qwen25vl | gemini | geometry_only` 零幻觉双语稠密 Caption & 3D Spatial QA 引擎，横跨三场景 216 关键帧重构 `1,219` 个像素级 3D OBB、`754` 个世界系法向支撑面、`5,289` 条可见 3D 空间拓扑与 `861` 组 3D QA、`100%` 几何校验通过！）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**三十大核心里程碑（Week 1 ~ Week 25 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18–22 零瞬移纯物理真接触 & 扩散抓握 & 路线 1/2/3 → Week 23 三套静态房间 MuJoCo 水密网格破面修复 + 3 场景 × 6 条自然语言 Rerun `.rrd` & 4 宫格 PBR 视频 → Week 24 纯传感器零特权逐帧 3D 场景理解 4 阶段核心库 + 可插拔 `qwen25vl | gemini | geometry_only` → Week 25 v2 语义提准流水线：双视角去畸变 94° 针孔检测 + 机器人自遮罩前置过滤 + `SigLIP` 多类 N 选 1 含 6 负类拒识 + 3D OBB 物理尺寸门控 + 跨帧 `track_id` 多数投票，三场景 6 轨迹平均 `SigLIP` 从 `0.491–0.807` 跃升至 `0.872–0.973`、低分噪声 `49.1% → 0.0%`、串词错标 `19.9% → 0.0%`、机械臂误检 `22.2% → 0.0–0.7%`、3D 尺寸违背 `41.1% → 0.0–1.0%`！）**，并配套完整量化基准表与技术复盘长文：
 > 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -81,10 +81,28 @@
 29. **Milestone 29 — 纯传感器零特权逐帧 3D 场景理解核心库（Stage 1–3）+ 可插拔 `--vlm_backend qwen25vl | gemini | geometry_only` 稠密标注与硬校验器（Stage 4，Week 24）**：
     - **Stage 1–3 独立确定性几何理解核心库（`sim/w24_sensor_3d_understanding.py`，100% 零 `data.xpos` / 零 `compiled_scene.json` 场景物体特权！）**：纯基于 160° 鱼眼解析内参/外参、米制深度、深度反求世界系法向（实测水平地面法向 `[-0.002, -0.022, +0.899]`）、语义分割掩码、光流残差、零特权 2D BBox 与机器人本体位姿，逐帧完成 **① 像素级 3D 实例点云反投影 + XY PCA 定向 3D OBB 拟合 + 世界系法向表面分类与水平支撑台面提取（咖啡桌高度误差仅 `0.4 mm`！）+ RGB 主色/亮度外观提取 → ② `MultiFrame3DTracker` 跨帧世界系 3D 追踪、2.5 cm 体素点云多视角融合与动态交互/静态背景自动分离 → ③ 严格仅限当前视野可见物体的 3D Scene Graph（`supported_by` / `on_top_of` / `in_front_of` / `to_the_left_of` / `next_to` / `manipulating_or_grasping`）与 ScanQA/SpatialRGPT 风格 3D Spatial QA 派生**！
     - **Stage 4 可插拔多模态 VLM 稠密标注与硬一致性校验器（`sim/w24_vlm_3d_captioner.py` / `sim/w24_run_3d_understanding_pipeline.py` / `sim/test_w24_3d_understanding.py`）**：命令行一键切换 `--vlm_backend qwen25vl`（`Qwen2.5-VL-3B/7B-Instruct` 离线本地多模态）｜`gemini`（新版官方 Google Gemini Interactions API `v1/interactions` `gemini-4-hydrogen` / `gemini-3.5-flash-lite` 严格 JSON Schema）｜`geometry_only`（纯几何零 LLM 高速引擎），采用 Set-of-Mark `[0]..[k]` 图像标注 + 结构化 3D 事实联合输入，并经 `verify_caption_against_geometry()` 强制拦截数值幻觉、持握矛盾与左右方位翻转（单元测试全通）；横跨全部 3 套场景 × 6 条轨迹（`216` 帧，总耗时仅 **`24.9 s`**）产出 **`1,219` 个像素重构 3D OBB、`754` 个法向水平支撑面、`5,289` 条可见 3D 空间关系与 `861` 组双语 3D Spatial QA（`216/216 = 100%` 一致性校验通过！）**，写入 `docs/lerobot_v2_w23_multiscene/annotations/episode_*/understanding_3d.jsonl` 并导出 **3 套含反投影彩色 3D 点云 + 拟合 3D OBB + 法向支撑面的 Rerun `.rrd`**（[`docs/lerobot_v2_w24_3d_understanding/`](docs/lerobot_v2_w24_3d_understanding/)）！
+30. **Milestone 30 — v2 高精度零特权 2D/3D 语义提准流水线（去畸变针孔切片 + 机器人自遮罩 + `SigLIP` N 选 1 负类拒识 + 3D OBB 物理先验 + 跨帧 `track_id` 投票，Week 25）**：
+    - **系统根治 v1 2D 语义 4 大错标根因（`sim/w25_v2_semantic_grounding.py`）**：① 先将 `160°` 强畸变鱼眼精确反投影展开为 **2 张无畸变 `94°` 针孔视图（`yaw = ±34°`，覆盖 `164°` 水平视野且无黑边）** 批处理送入 `GroundingDINO-tiny` 再精确映射回鱼眼坐标；② 利用机器人自身 URDF/运动学自遮罩剔除重叠 `> 30%` 的机械臂/手掌误检；③ 从无畸变针孔视图裁图，基于**全标准原子词表 + 6 个显式硬负类**（机械臂、白墙/拱门、空门框、空地板、百叶窗、黑边）做 `SigLIP` 多类 N 选 1 竞争重分类与正负边际过滤（彻底消灭 `"kitchen counter dining table dining"` 粘连词组）；④ 引入 3D OBB 物理尺寸/高度先验门控（`CLASS_3D_PRIORS`）与跨帧 `track_id` 加权多数投票；
+    - **全三场景 × 6 条轨迹（`216` 帧）同帧前后实证对比（[`docs/lerobot_v2_w24_3d_understanding/w25_v2_vs_v1_semantic_audit.json`](docs/lerobot_v2_w24_3d_understanding/w25_v2_vs_v1_semantic_audit.json)）**：平均 `SigLIP` 置信度从 **`0.491–0.807` 飙升至 `0.872–0.973`**，低分噪声（`<0.45`）从 **`16.7%–49.1%` 归零至 `0.0%`**，粘连串词从 **`4.5%–19.9%` 归零至 `0.0%`**，机械臂误检从 **`6.8%–22.2%` 压至 `0.0%–0.7%`**，3D 尺寸违背从 **`30.8%–41.1%` 压至 `0.0%–1.0%`**！并同步用干净 v2 检测结果重建全部 6 条 `understanding_3d.jsonl`（`800` 个纯净 3D OBB、`3,359` 条 3D 关系、`750` 组 3D QA、`216/216 = 100%` 校验通过）与 3 套 Rerun `.rrd`！
 
 ---
 
 ## 🎬 效果展示
+
+### Week 25：v2 零特权 2D/3D 语义提准实测对比（修复前 v1 vs 修复后 v2，Milestone 30）
+
+| 场景 & Episode（全部 36 关键帧统计） | Mean `SigLIP` (`v1 → v2`) | 低分噪声 `<0.45` | 粘连串词 Bug | 机械臂误检 FP | 3D 物理先验违背 | 跨帧投票纠偏 |
+|---|---:|---:|---:|---:|---:|---:|
+| **`AI55_002` 酒廊 `ep00`** | `0.544` → **`0.913`** | `47.3%` → **`0.0%`** | `15.4%` → **`0.0%`** | `15.4%` → **`0.0%`** | `37.3%` → **`0.0%`** | `0` |
+| **`AI55_002` 酒廊 `ep01`** | `0.589` → **`0.933`** | `39.6%` → **`0.0%`** | `13.5%` → **`0.0%`** | `22.2%` → **`0.7%`** | `41.1%` → **`0.0%`** | `1` |
+| **`AI043_001` 厨房 `ep02`** | `0.716` → **`0.953`** | `25.2%` → **`0.0%`** | `11.7%` → **`0.0%`** | `0.9%` → **`0.0%`** | `32.4%` → **`1.0%`** | `9` |
+| **`AI043_001` 厨房 `ep03`** | `0.807` → **`0.973`** | `16.7%` → **`0.0%`** | `19.9%` → **`0.0%`** | `0.0%` → **`0.0%`** | `30.8%` → **`0.8%`** | `13` |
+| **`3FO4` 游乐厅 `ep04`** | `0.491` → **`0.896`** | `47.2%` → **`0.0%`** | `8.3%` → **`0.0%`** | `9.6%` → **`0.0%`** | `37.6%` → **`0.0%`** | `0` |
+| **`3FO4` 游乐厅 `ep05`** | `0.505` → **`0.872`** | `49.1%` → **`0.0%`** | `4.5%` → **`0.0%`** | `6.8%` → **`0.0%`** | `34.7%` → **`0.0%`** | `0` |
+
+![Week 25 v2 vs v1 Zero-Privilege 2D/3D Semantic Grounding Before vs After Across All 3 Scenes](assets/w25_v2_vs_v1_semantic_grounding_comparison.png)
+
+---
 
 ### Week 24：纯传感器零特权逐帧 3D 场景理解（Stage 1–3 确定性几何核心库 + Stage 4 可插拔 `qwen25vl | gemini | geometry_only` 稠密标注 & Rerun 3D 点云/OBB 回放，Milestone 29）
 
