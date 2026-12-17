@@ -1,11 +1,37 @@
 # OmniEmbodiedAISimulation — Multi-View × Multi-Modal Dataset Visual Explorer (GitHub Native)
 
-> **无需本地安装 Rerun，直接在 GitHub 网页浏览全部 3 套真实 3D 资产的完整多视角 × 多模态传感器流、纯传感器重构 3D 点云/OBB、25 Hz 41-DoF Parquet 运动学曲线与逐帧零幻觉 3D 场景理解标注！**
+> **无需本地安装 Rerun，直接在 GitHub 网页浏览全部 3 套真实 3D 资产的完整多视角 × 多模态传感器流（含全新 Week 27 远程 Tesla V100 开源 Blender 4.2.23 LTS Cycles CUDA 光线追踪版 + SAPIEN 3 Vulkan PBR 基线对比）、纯传感器重构 3D 点云/OBB、25 Hz 41-DoF Parquet 运动学曲线与逐帧零幻觉 3D 场景理解标注！**
 >
+> - **渲染升级（Week 27 / Milestone 32）**：全部 3 套场景 × 36 关键帧 × 3 同步视角（共 `324/324` 帧）已由远程 Linux **Tesla V100-SXM2-32GB** 上的官方开源 **Blender 4.2.23 LTS Cycles CUDA + OpenImageDenoise + AgX** 重新渲染，并自动解析还原 `3FO4K5IX34GN/world.usda` 全部 `786/804` 个 Omniverse `OmniPBR.mdl` 真实彩色材质贴图。
 > - **数据源**：[`docs/lerobot_v2_w23_multiscene/`](lerobot_v2_w23_multiscene/)（LeRobot v2 / Apache Parquet `8,485` 帧 @ 25 Hz）+ [`docs/lerobot_v2_w24_3d_understanding/`](lerobot_v2_w24_3d_understanding/)（Rerun `.rrd` + `understanding_3d.jsonl`）
-> - **涵盖的 12 个同步通道**：① 第三视角 SAPIEN 3 PBR RGB ② 头部 `160°` 鱼眼 PBR + v2 零特权 Set-of-Mark 2D 框 ③ 左前 `94°` 去畸变针孔视图 ④ 右前 `94°` 去畸变针孔视图 ⑤ 胸部 `160°` 鱼眼（Inspire 五指特写）⑥ 头部米制深度 ⑦ 头部世界系表面法向（`+Z` 蓝色水平支撑面）⑧ 头部稠密光流 ⑨ 头部实例分割 ⑩ 胸部深度与分割 ⑪ 纯传感器反投影 3D 点云 + PCA 3D OBB + 法向支撑面 + 可见 3D Scene Graph ⑫ 25 Hz 41-DoF 关节与五指开度 Parquet 曲线 + 中英双语 3D Caption & Spatial QA。
 
-## 一、三套场景多模态总览导航
+## 零、Blender 4.2.23 LTS Cycles CUDA 光追 PBR vs SAPIEN 3 Vulkan 光栅 PBR 同帧对比（Week 27）
+
+![SAPIEN 3 Vulkan PBR vs Blender 4.2.23 LTS Cycles CUDA Path-Traced Comparison](../assets/w27_cycles_vs_sapien_pbr_comparison.png)
+
+| 场景资产 | Cycles CUDA 10 通道动态展示 | Cycles 12 通道全分辨率图板 | SAPIEN 3 基线 10 通道 MP4 | Rerun 3D 理解 `.rrd` |
+|---|---|---|---|---|
+| **AI55_002 Wine Lounge** (`ep00`) | [🎬 Cycles HD MP4 (3.7 MB)](../assets/w27_cycles_ai55_10ch_multimodal.mp4) | [🖼️ Cycles 12-Panel Board (1.0 MB)](../assets/w27_cycles_multimodal_board_ai55.png) | [SAPIEN MP4 (4.04 MB)](../assets/w26_ai55_10ch_multimodal_v2.mp4) | [`w24_3d`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep00_ai55_multi_obj_chain.rrd) |
+| **AI043_001 Nordic Kitchen** (`ep02`) | [🎬 Cycles HD MP4 (2.5 MB)](../assets/w27_cycles_ai043_10ch_multimodal.mp4) | [🖼️ Cycles 12-Panel Board (870 KB)](../assets/w27_cycles_multimodal_board_ai043.png) | [SAPIEN MP4 (3.09 MB)](../assets/w26_ai043_10ch_multimodal_v2.mp4) | [`w24_3d`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep02_ai043_paperbag_push.rrd) |
+| **3FO4K5IX34GN OpenUSD Studio** (`ep04`) | [🎬 Cycles HD MP4 (2.7 MB)](../assets/w27_cycles_studio_10ch_multimodal.mp4) | [🖼️ Cycles 12-Panel Board (943 KB)](../assets/w27_cycles_multimodal_board_studio.png) | [SAPIEN MP4 (3.00 MB)](../assets/w26_studio_10ch_multimodal_v2.mp4) | [`w24_3d`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep04_studio_box32_toy_chain.rrd) |
+
+### Cycles 光追全模态直览（全部 3 套场景）
+
+#### 1. AI55_002 Wine Lounge — Blender Cycles CUDA (`ep00`)
+![AI55_002 Cycles 10-Channel Animated Showcase](../assets/w27_cycles_ai55_10ch_multimodal.gif)
+![AI55_002 Cycles 12-Panel Full-Modality Board](../assets/w27_cycles_multimodal_board_ai55.png)
+
+#### 2. AI043_001 Nordic Kitchen — Blender Cycles CUDA (`ep02`)
+![AI043_001 Cycles 10-Channel Animated Showcase](../assets/w27_cycles_ai043_10ch_multimodal.gif)
+![AI043_001 Cycles 12-Panel Full-Modality Board](../assets/w27_cycles_multimodal_board_ai043.png)
+
+#### 3. 3FO4K5IX34GN OpenUSD Studio — Blender Cycles CUDA + 786 还原材质 (`ep04`)
+![3FO4K5IX34GN Cycles 10-Channel Animated Showcase](../assets/w27_cycles_studio_10ch_multimodal.gif)
+![3FO4K5IX34GN Cycles 12-Panel Full-Modality Board](../assets/w27_cycles_multimodal_board_studio.png)
+
+---
+
+## 一、SAPIEN 3 Vulkan PBR 基线版与逐帧原始 3D JSONL 标注展开浏览器（Week 26 归档保留）
 
 | 场景资产 | 自然语言指令 | 10 通道动态展示 | 12 通道全分辨率图板 | Rerun 3D 理解 `.rrd` |
 |---|---|---|---|---|

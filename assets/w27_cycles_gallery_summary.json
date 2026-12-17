@@ -1,0 +1,41 @@
+[
+  {
+    "scene_tag": "ai55",
+    "scene_title": "AI55_002 Wine Lounge",
+    "ep_id": "w23_ep00_ai55_multi_obj_chain",
+    "hero_kf": 10,
+    "hero_ts": 33.44,
+    "mp4_name": "w27_cycles_ai55_10ch_multimodal.mp4",
+    "mp4_mb": 3.9,
+    "gif_name": "w27_cycles_ai55_10ch_multimodal.gif",
+    "gif_mb": 2.67,
+    "board_name": "w27_cycles_multimodal_board_ai55.png",
+    "board_mb": 1.1
+  },
+  {
+    "scene_tag": "ai043",
+    "scene_title": "AI043_001 Nordic Kitchen",
+    "ep_id": "w23_ep02_ai043_paperbag_push",
+    "hero_kf": 14,
+    "hero_ts": 11.52,
+    "mp4_name": "w27_cycles_ai043_10ch_multimodal.mp4",
+    "mp4_mb": 2.64,
+    "gif_name": "w27_cycles_ai043_10ch_multimodal.gif",
+    "gif_mb": 2.5,
+    "board_name": "w27_cycles_multimodal_board_ai043.png",
+    "board_mb": 0.89
+  },
+  {
+    "scene_tag": "studio",
+    "scene_title": "3FO4K5IX34GN OpenUSD Studio",
+    "ep_id": "w23_ep04_studio_box32_toy_chain",
+    "hero_kf": 23,
+    "hero_ts": 32.8,
+    "mp4_name": "w27_cycles_studio_10ch_multimodal.mp4",
+    "mp4_mb": 2.85,
+    "gif_name": "w27_cycles_studio_10ch_multimodal.gif",
+    "gif_mb": 2.44,
+    "board_name": "w27_cycles_multimodal_board_studio.png",
+    "board_mb": 0.97
+  }
+]

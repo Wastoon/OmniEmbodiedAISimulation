@@ -2,7 +2,7 @@
 
 端到端具身智能（Embodied AI）强化学习全栈仿真、Sim2Sim 与视觉操作工程实战：**云端 NVIDIA V100 32GB（Genesis 4,096 并发 + ManiSkill 3 GPU 视觉仿真 + Weights & Biases 全链路观测）→ 本地 macOS Apple Silicon（原生 MuJoCo 4.1.0 零样本跨引擎盲测与交互式 3D 推搡验收）**。
 
-本项目已完成**三十一大核心里程碑（Week 1 ~ Week 26 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18–22 零瞬移纯物理真接触 & 扩散抓握 & 路线 1/2/3 → Week 23 三套静态房间 MuJoCo 水密网格破面修复 + 3 场景 × 6 条自然语言 Rerun `.rrd` & 4 宫格 PBR 视频 → Week 24 纯传感器零特权逐帧 3D 场景理解 4 阶段核心库 + 可插拔 `qwen25vl | gemini | geometry_only` → Week 25 v2 语义提准流水线：双视角去畸变 94° 针孔检测 + 机器人自遮罩前置过滤 + `SigLIP` 多类 N 选 1 含 6 负类拒识 + 3D OBB 物理尺寸门控 + 跨帧 `track_id` 多数投票 → Week 26 GitHub 网页原生多视角 × 多模态全通道可视化画廊：无需安装 Rerun 即可直接在浏览器预览 3 套真实场景全部 12 个同步传感器通道、纯传感器 3D 点云/OBB BEV、25 Hz 41-DoF Parquet 运动学曲线与零幻觉 3D Caption/QA！）**，并配套完整量化基准表与技术复盘长文：
+本项目已完成**三十二大核心里程碑（Week 1 ~ Week 27 全栈闭环：从四足步态 → 统一全能神经状态机小脑 `Omni-NSM` → 真实 LLM 任务图大脑 + `160°` 鱼眼视觉 → G1 29-DoF + Inspire 五指灵巧手 → Week 18–22 零瞬移纯物理真接触 & 扩散抓握 & 路线 1/2/3 → Week 23 三套静态房间 MuJoCo 水密网格破面修复 + 3 场景 × 6 条自然语言 Rerun `.rrd` & 4 宫格 PBR 视频 → Week 24 纯传感器零特权逐帧 3D 场景理解 4 阶段核心库 + 可插拔 `qwen25vl | gemini | geometry_only` → Week 25 v2 语义提准流水线 → Week 26 GitHub 网页原生多视角 × 多模态画廊 → Week 27 远程 Tesla V100 Linux 开源 Blender 4.2.23 LTS Cycles CUDA 光线追踪全视角 PBR 重渲染 + 786 材质 `OmniPBR.mdl` 自动还原 + Cycles vs SAPIEN 3 同帧画质实证对比！）**，并配套完整量化基准表与技术复盘长文：
 > 🖼️ **[多视角 × 多模态全通道数据集 GitHub 可视化画廊 (`docs/MULTIMODAL_GALLERY.md`)](docs/MULTIMODAL_GALLERY.md)** ｜ 📊 **[完整量化基准与复现手册 (`docs/BENCHMARK.md`)](docs/BENCHMARK.md)** ｜ 📖 **[标杆级对外技术分享长文与 6 大致命排坑实录 (`docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md`)](docs/EMBODIED_AI_FULLSTACK_TECH_SHARING.md)**
 
 1. **Milestone 1 — Unitree Go2 四足运动控制（Week 1）**：Genesis GPU 4,096 并发 PPO（3 分 10 秒）→ MuJoCo 4.1.0 零样本跨引擎 Sim2Sim（98.0%–98.9% 跟踪精度，3 次 ±45 N 推搡 100% 恢复）。
@@ -87,12 +87,59 @@
 31. **Milestone 31 — GitHub 网页原生多视角 × 多模态全通道数据展示画廊（无需安装 Rerun，直接在线浏览 3 套场景 × 12 同步模态，Week 26）**：
     - **10 通道动态同步仪表盘（`.gif` + 1440×860 高清 `.mp4`，`sim/w26_build_github_multimodal_gallery.py`）**：一次性把 **3 同步 PBR 相机视角**（`third_person` + `head_fisheye 160°` 叠加 v2 Set-of-Mark 框 + `chest_fisheye 160°` Inspire 五指特写）、**4 路头部稠密传感器通道**（米制深度 `Depth` + 世界系表面法向 `World Normals` + 稠密光流 `Optical Flow` + 实例分割 `Instance Seg`）、**纯传感器反投影 3D 点云 + PCA 3D OBB + 法向支撑面动态俯视图（BEV）**、41-DoF 状态遥测 HUD 与双语 3D Caption/QA 同步合成至单画面；
     - **12 通道全分辨率单帧全景图板（`1600×1080` PNG）+ 独立数据浏览页（[`docs/MULTIMODAL_GALLERY.md`](docs/MULTIMODAL_GALLERY.md)）**：进一步补充展示去畸变左右 `94°` 针孔视图、胸部 Depth/Seg 分屏、**真实 25 Hz 41-DoF Parquet 关节/手指开度与真接触持握区间波形图**，以及可折叠展开的 `understanding_3d.jsonl` / `spatial_qa_pairs` 原始标注 JSON，彻底实现 GitHub 网页零门槛全模态审阅！
+32. **Milestone 32 — 远程 Linux Tesla V100 开源 Blender 4.2.23 LTS Cycles CUDA 全视角光线追踪 PBR 重渲染 + `OmniPBR.mdl` 自动材质还原（Week 27）**：
+    - **零本地算力占用、全远程 Tesla V100-SXM2-32GB CUDA 开源 Blender Cycles 光追流水线（`sim/w27_reconstruct_fk_from_parquet.py` / `sim/w27_blender_cycles_multimodal_renderer.py`）**：直接从 LeRobot v2 Parquet 重建 64 连杆 G1-Inspire 与全部多物体运动轨迹（误差 `1.06–1.46 mm`），在远程 Linux V100 上免 root 部署官方开源 **Blender 4.2.23 LTS（`CUDA: Tesla V100-SXM2-32GB` + OpenImageDenoise + `AgX` 电影色调映射）**，将全部 3 套真实场景 × 36 关键帧 × 3 同步视角（共 **`324/324` 帧**：第三视角 `854×480@32spp` + 原生光追 `160°` 等距鱼眼头部 `384×384@24spp` 与胸部 `256×256@24spp` + 单 Pass 无损 32-bit EXR 米制深度 / 世界系表面法向 / Object Pass-Index 分割）全面升级为物理级光线追踪 PBR！
+    - **突破性解决 OpenUSD `OmniPBR.mdl` 白模痛点（`_hydrate_omnipbr_usda_materials`）**：针对 `3FO4K5IX34GN/world.usda` 在 SAPIEN 光栅与标准 USD 导入中丢失 Omniverse MDL 纹理沦为白模的问题，自动解析全部 `238` 份 `.usda` MDL 材质文件并将 **`786/804`** 个真实 `BaseColor` / `Roughness` / `Normal` 贴图还原至 Cycles `Principled BSDF`，彻底释放暖桦木书架、浅绿展柜、2 号复古玩具赛车、彩色绘本与蓝白棋盘格地毯的真实光追质感；
+    - **全套 Cycles 视觉资产与同帧画质对比交付（`sim/w27_build_cycles_gallery_and_comparison.py`）**：在 V100 端直接合成 3 套 **Cycles 10 通道动态 GIF/MP4**、3 套 **Cycles 12 通道全景图板（`1600×1080`）** 以及 **SAPIEN 3 Vulkan 光栅 vs Blender 4.2.23 LTS Cycles CUDA 光追同帧画质对比图（`assets/w27_cycles_vs_sapien_pbr_comparison.png`）**！
 
 ---
 
 ## 🎬 效果展示
 
-### Week 26：GitHub 网页原生多视角 × 多模态全通道数据展示（无需安装 Rerun，Milestone 31）
+### Week 27：远程 V100 开源 Blender 4.2.23 LTS Cycles CUDA 全视角光线追踪 PBR 重渲染（Milestone 32）
+
+> ✨ **全程在远程 Linux Tesla V100-SXM2-32GB 上使用开源 Blender 4.2.23 LTS Cycles CUDA + OpenImageDenoise 渲染（零本地 Mac 负担）**：多反弹全局照明（GI）、真实金属/大理石/釉面反射、原生光追 `160°` 等距鱼眼（零 5 面立方体接缝）以及 786 个自动还原的 OpenUSD `OmniPBR.mdl` 彩色真实材质！完整 12 通道画廊与原始 JSONL 标注见 👉 **[`docs/MULTIMODAL_GALLERY.md`](docs/MULTIMODAL_GALLERY.md)**
+
+#### 1. 同帧画质实证对比：SAPIEN 3 Vulkan 光栅 PBR vs Blender 4.2.23 LTS Cycles CUDA 光追 PBR（全部 3 套场景）
+![Week 27 SAPIEN 3 Vulkan PBR vs Blender 4.2.23 LTS Cycles CUDA Path-Traced Comparison](assets/w27_cycles_vs_sapien_pbr_comparison.png)
+
+#### 2. 全部 3 套场景 Cycles 光追 10 通道同步动态展示（3 视角 Cycles PBR + Depth / World Normals / Flow / Seg + 实时 3D OBB BEV + 双语 3D Caption & QA）
+
+| 场景资产 | 渲染资产来源 & Cycles 特性 | Cycles 10 通道 HD MP4 | Cycles 12 通道全分辨率图板 |
+|---|---|---|---|
+| **AI55_002 Wine Lounge** (`ep00`) | 414 张 PBR 贴图 · 3 动态物体零残影 · 铁丝网酒柜 GI 漫反射与柔和瓶底阴影 | [🎬 Cycles HD MP4 (`3.7 MB`)](assets/w27_cycles_ai55_10ch_multimodal.mp4) | [🖼️ 12-Panel Cycles Board (`1.0 MB`)](assets/w27_cycles_multimodal_board_ai55.png) |
+| **AI043_001 Nordic Kitchen** (`ep02`) | 原版 `AI043_001_Blender.blend` + 189 贴图 · 窗光大理石反射、镜面球形吊灯与藤椅 | [🎬 Cycles HD MP4 (`2.5 MB`)](assets/w27_cycles_ai043_10ch_multimodal.mp4) | [🖼️ 12-Panel Cycles Board (`870 KB`)](assets/w27_cycles_multimodal_board_ai043.png) |
+| **3FO4K5IX34GN OpenUSD Studio** (`ep04`) | 原生 `world.usda` + **786 个自动还原 `OmniPBR.mdl` 彩色材质** + 4K HDRI | [🎬 Cycles HD MP4 (`2.7 MB`)](assets/w27_cycles_studio_10ch_multimodal.mp4) | [🖼️ 12-Panel Cycles Board (`943 KB`)](assets/w27_cycles_multimodal_board_studio.png) |
+
+- **Scene 1 — `AI55_002` Wine Lounge（Blender Cycles CUDA 10 通道同步动态预览）** · [🎬 HD MP4](assets/w27_cycles_ai55_10ch_multimodal.mp4) · [🖼️ 12 通道图板](assets/w27_cycles_multimodal_board_ai55.png)
+
+![Week 27 Blender Cycles AI55_002 Wine Lounge 10-Channel Multimodal Showcase](assets/w27_cycles_ai55_10ch_multimodal.gif)
+
+- **Scene 2 — `AI043_001` Nordic Kitchen（Blender Cycles CUDA 10 通道同步动态预览）** · [🎬 HD MP4](assets/w27_cycles_ai043_10ch_multimodal.mp4) · [🖼️ 12 通道图板](assets/w27_cycles_multimodal_board_ai043.png)
+
+![Week 27 Blender Cycles AI043_001 Nordic Kitchen 10-Channel Multimodal Showcase](assets/w27_cycles_ai043_10ch_multimodal.gif)
+
+- **Scene 3 — `3FO4K5IX34GN` OpenUSD Studio（Blender Cycles CUDA + 786 还原材质 10 通道同步动态预览）** · [🎬 HD MP4](assets/w27_cycles_studio_10ch_multimodal.mp4) · [🖼️ 12 通道图板](assets/w27_cycles_multimodal_board_studio.png)
+
+![Week 27 Blender Cycles 3FO4K5IX34GN OpenUSD Studio 10-Channel Multimodal Showcase](assets/w27_cycles_studio_10ch_multimodal.gif)
+
+<details>
+<summary><b>🖼️ 展开查看全部 3 张 Blender Cycles 12 通道全分辨率全景图板（含原生光追世界法向、去畸变左右 94° 针孔与 25 Hz 41-DoF Parquet 波形）</b></summary>
+
+#### AI55_002 Wine Lounge — Cycles CUDA (`1600×1080`)
+![AI55_002 Cycles 12-Panel Full-Modality Board](assets/w27_cycles_multimodal_board_ai55.png)
+
+#### AI043_001 Nordic Kitchen — Cycles CUDA (`1600×1080`)
+![AI043_001 Cycles 12-Panel Full-Modality Board](assets/w27_cycles_multimodal_board_ai043.png)
+
+#### 3FO4K5IX34GN OpenUSD Studio — Cycles CUDA (`1600×1080`)
+![3FO4K5IX34GN Cycles 12-Panel Full-Modality Board](assets/w27_cycles_multimodal_board_studio.png)
+
+</details>
+
+---
+
+### Week 26：GitHub 网页原生多视角 × 多模态全通道数据展示（SAPIEN 3 Vulkan PBR 基线版，Milestone 31）
 
 > 🖼️ **完整 12 通道全分辨率大图板 + 去畸变左右针孔视图 + 25 Hz 41-DoF Parquet 关节波形 + 原始 JSONL 标注展开查看，请直达独立画廊页 👉 [`docs/MULTIMODAL_GALLERY.md`](docs/MULTIMODAL_GALLERY.md)**
 
