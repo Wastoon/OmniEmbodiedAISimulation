@@ -10,15 +10,15 @@
 
 | 场景资产 | 自然语言交互任务 | Cycles 10 通道高清视频 | Cycles 12 通道全分辨率图板 | Rerun 交互式 `.rrd` |
 |---|---|---|---|---|
-| **Wine Lounge** (`AI55_002`, `ep00`) | 把吧台上的摆件推一下 ｜ 把28号雕塑推一下并庆祝 ｜ 摸29号雕塑挥手 ｜ 把摆件搬到咖啡桌放稳并挥手 | [🎬 1440×860 HD MP4 (3.7 MB)](../assets/w27_cycles_ai55_10ch_multimodal.mp4) | [🖼️ 12-Panel Board (1.0 MB)](../assets/w27_cycles_multimodal_board_ai55.png) | [`3D 理解`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep00_ai55_multi_obj_chain.rrd) · [`全轨迹`](../docs/lerobot_v2_w23_multiscene/w23_ep00_ai55_multi_obj_chain.rrd) |
-| **Nordic Kitchen** (`AI043_001`, `ep02`) | 把台面上的牛皮纸袋推一下，然后挥挥手 | [🎬 1440×860 HD MP4 (2.5 MB)](../assets/w27_cycles_ai043_10ch_multimodal.mp4) | [🖼️ 12-Panel Board (870 KB)](../assets/w27_cycles_multimodal_board_ai043.png) | [`3D 理解`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep02_ai043_paperbag_push.rrd) · [`全轨迹`](../docs/lerobot_v2_w23_multiscene/w23_ep02_ai043_paperbag_push.rrd) |
-| **OpenUSD Studio** (`3FO4K5IX34GN`, `ep04`) | 把32号纸箱推一下 ｜ 走到玩具旁边摸一下，再挥挥手 | [🎬 1440×860 HD MP4 (2.7 MB)](../assets/w27_cycles_studio_10ch_multimodal.mp4) | [🖼️ 12-Panel Board (943 KB)](../assets/w27_cycles_multimodal_board_studio.png) | [`3D 理解`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep04_studio_box32_toy_chain.rrd) · [`全轨迹`](../docs/lerobot_v2_w23_multiscene/w23_ep04_studio_box32_toy_chain.rrd) |
+| **Wine Lounge** (`AI55_002`, `ep00`) | 推吧台陶瓷摆件 ｜ 推棕色釉面雕塑并庆祝 ｜ 摸旁边的陶瓷小鸟并挥手 ｜ 搬运摆件至咖啡桌放稳并挥手 | [🎬 1440×860 HD MP4 (3.7 MB)](../assets/w27_cycles_ai55_10ch_multimodal.mp4) | [🖼️ 12-Panel Board (1.0 MB)](../assets/w27_cycles_multimodal_board_ai55.png) | [`3D 理解`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep00_ai55_multi_obj_chain.rrd) · [`全轨迹`](../docs/lerobot_v2_w23_multiscene/w23_ep00_ai55_multi_obj_chain.rrd) |
+| **Nordic Kitchen** (`AI043_001`, `ep02`) | 把大理石台面上的棕色牛皮纸袋推一下，然后挥挥手 | [🎬 1440×860 HD MP4 (2.5 MB)](../assets/w27_cycles_ai043_10ch_multimodal.mp4) | [🖼️ 12-Panel Board (870 KB)](../assets/w27_cycles_multimodal_board_ai043.png) | [`3D 理解`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep02_ai043_paperbag_push.rrd) · [`全轨迹`](../docs/lerobot_v2_w23_multiscene/w23_ep02_ai043_paperbag_push.rrd) |
+| **OpenUSD Studio** (`3FO4K5IX34GN`, `ep04`) | 把木格柜上的白色收纳箱推一下 ｜ 穿过拱门走到绿色书架旁的玩具旁边摸一下再挥挥手 | [🎬 1440×860 HD MP4 (2.7 MB)](../assets/w27_cycles_studio_10ch_multimodal.mp4) | [🖼️ 12-Panel Board (943 KB)](../assets/w27_cycles_multimodal_board_studio.png) | [`3D 理解`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep04_studio_box32_toy_chain.rrd) · [`全轨迹`](../docs/lerobot_v2_w23_multiscene/w23_ep04_studio_box32_toy_chain.rrd) |
 
 ---
 
 ## 1. Wine Lounge（`AI55_002` · `w23_ep00_ai55_multi_obj_chain`）
 
-- **自然语言任务**：`把吧台上的摆件推一下 ｜ 把28号雕塑推一下并庆祝 ｜ 摸29号雕塑挥手 ｜ 把摆件搬到咖啡桌放稳并挥手`
+- **自然语言任务**：`推吧台陶瓷摆件 ｜ 推棕色釉面雕塑并庆祝 ｜ 摸旁边的陶瓷小鸟并挥手 ｜ 把摆件搬到咖啡桌放稳并挥手`
 - **Blender Cycles 10 通道动态同步预览** · [🎬 下载 1440×860 高清 MP4 (`3.7 MB`)](../assets/w27_cycles_ai55_10ch_multimodal.mp4)
 
 ![Wine Lounge Cycles 10-Channel Animated Multimodal Showcase](../assets/w27_cycles_ai55_10ch_multimodal.gif)
@@ -278,7 +278,7 @@
 
 ## 3. OpenUSD Studio（`3FO4K5IX34GN` · `w23_ep04_studio_box32_toy_chain`）
 
-- **自然语言任务**：`把32号纸箱推一下 ｜ 走到玩具旁边摸一下，再挥挥手`
+- **自然语言任务**：`把木格柜上的白色收纳箱推一下 ｜ 穿过拱门走到绿色书架旁的玩具旁边摸一下再挥挥手`
 - **Blender Cycles 10 通道动态同步预览** · [🎬 下载 1440×860 高清 MP4 (`2.7 MB`)](../assets/w27_cycles_studio_10ch_multimodal.mp4)
 
 ![OpenUSD Studio Cycles 10-Channel Animated Multimodal Showcase](../assets/w27_cycles_studio_10ch_multimodal.gif)

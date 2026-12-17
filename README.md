@@ -31,9 +31,9 @@
 
 | 真实 3D 建筑场景 | 自然语言交互任务 | Cycles 10 通道高清视频 | Cycles 12 通道全景图板 | Rerun 交互式 `.rrd` |
 |---|---|---|---|---|
-| **Wine Lounge** (`AI55_002`, `.blend`) | 多物体连续切换：推吧台摆件 → 推 28 号雕塑庆祝 → 摸 29 号雕塑挥手 → 搬运摆件 4.5 m 至咖啡桌放稳 | [🎬 1440×860 MP4](assets/w27_cycles_ai55_10ch_multimodal.mp4) | [🖼️ 1600×1080 PNG](assets/w27_cycles_multimodal_board_ai55.png) | [`3D 理解 .rrd`](docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep00_ai55_multi_obj_chain.rrd) |
-| **Nordic Kitchen** (`AI043_001`, `.blend`) | 原位物理交互：大理石台面牛皮纸袋纯物理推滑 + 退步挥手（绕行 8 把餐椅） | [🎬 1440×860 MP4](assets/w27_cycles_ai043_10ch_multimodal.mp4) | [🖼️ 1600×1080 PNG](assets/w27_cycles_multimodal_board_ai043.png) | [`3D 理解 .rrd`](docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep02_ai043_paperbag_push.rrd) |
-| **OpenUSD Studio** (`3FO4K5IX34GN`, `.usda`) | 跨区复合任务：推 32 号收纳箱 → 穿越拱门寻玩具触摸并挥手（完整还原 786 个 OpenUSD 真实材质） | [🎬 1440×860 MP4](assets/w27_cycles_studio_10ch_multimodal.mp4) | [🖼️ 1600×1080 PNG](assets/w27_cycles_multimodal_board_studio.png) | [`3D 理解 .rrd`](docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep04_studio_box32_toy_chain.rrd) |
+| **Wine Lounge** (`AI55_002`, `.blend`) | 多物体连续切换：推吧台陶瓷摆件 → 推棕色釉面雕塑庆祝 → 摸旁边的陶瓷小鸟挥手 → 搬运摆件 4.5 m 至咖啡桌放稳 | [🎬 1440×860 MP4](assets/w27_cycles_ai55_10ch_multimodal.mp4) | [🖼️ 1600×1080 PNG](assets/w27_cycles_multimodal_board_ai55.png) | [`3D 理解 .rrd`](docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep00_ai55_multi_obj_chain.rrd) |
+| **Nordic Kitchen** (`AI043_001`, `.blend`) | 原位物理交互：大理石台面棕色牛皮纸袋纯物理推滑 + 退步挥手（绕行周边餐椅） | [🎬 1440×860 MP4](assets/w27_cycles_ai043_10ch_multimodal.mp4) | [🖼️ 1600×1080 PNG](assets/w27_cycles_multimodal_board_ai043.png) | [`3D 理解 .rrd`](docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep02_ai043_paperbag_push.rrd) |
+| **OpenUSD Studio** (`3FO4K5IX34GN`, `.usda`) | 跨区复合任务：推木格柜上的白色收纳箱 → 穿越木拱门寻绿色书架旁的玩具触摸并挥手 | [🎬 1440×860 MP4](assets/w27_cycles_studio_10ch_multimodal.mp4) | [🖼️ 1600×1080 PNG](assets/w27_cycles_multimodal_board_studio.png) | [`3D 理解 .rrd`](docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep04_studio_box32_toy_chain.rrd) |
 
 ### 1. Wine Lounge（多物体连续切换 · 跨室物理搬运）
 ![Blender Cycles Wine Lounge 10-Channel Multimodal Showcase](assets/w27_cycles_ai55_10ch_multimodal.gif)
@@ -137,7 +137,7 @@ flowchart TD
 | **真实 3D 场景多指令交互** | Unitree G1 29-DoF + Inspire 5F（3 套真实 `.blend` / `.usda` 房间） | `6/6 (100%)` 跨场景零瞬移全通；静立操作 `0.0%` 抬脚（`0.13 mm` 稳态）；未见酒瓶 4.5 m 跨室直立送达落点误差 `2.87 cm` |
 | **五指灵巧扩散抓握** | `DexGraspAnything-Inspire` ONNX（`4.56 MB`） | 8 路 DDIM 采样 `~70 ms`（含物理精修 `272 ms`）；未见真实物体零样本纯物理起吊 `+14.98 cm`（`FC = 0.989`） |
 | **零特权 3D 场景理解** | 3 场景 × 6 条轨迹（`216` 关键帧，纯传感器输入） | `SigLIP` 语义均值 **`0.872–0.973`**；支撑平面高度误差 **`0.4 mm`**；输出 `800` 3D OBB / `3,359` 空间关系 / `750` 3D QA；几何一致性校验 **`216/216 (100%)`** |
-| **Cycles 光线追踪渲染** | 开源 Blender 4.2.23 LTS Cycles CUDA（Tesla V100 32GB） | `324/324` 帧（3 场景 × 36 KF × 3 同步视角）；`786/804` 个 OpenUSD `OmniPBR.mdl` 材质全自动还原 |
+| **Cycles 光线追踪渲染** | 开源 Blender 4.2.23 LTS Cycles CUDA（Tesla V100 32GB） | `324/324` 帧（3 场景 × 36 关键帧 × 3 同步视角），支持 `.blend` 原生着色器与 OpenUSD `OmniPBR` 全材质光线追踪渲染 |
 | **多任务 RGB-D VLA** | ManiSkill 3（`PickCube` / `PushCube` / `PullCube`，零特权） | 三任务均值 **`96.4%`**（已见指令）/ **`94.3%`**（零样本未见改写指令，保持率 `97.8%`） |
 | **平地多动作切换与搬运** | Unitree G1 23-DoF（MuJoCo 4.1.0，多源先验 + `Omni-NSM`） | 全动作库 `13/13 (100%)` 存活，自然语言长指令多动作切换均值 RMSE **`4.78°`**；`1.0 kg` 搬运双掌 3D 误差 **`0.73–1.11 cm`**、抗 `±40 N` 侧推 100% 存活 |
 | **GPU RL 与跨引擎 Sim2Sim** | `mujoco_warp 4.1.0` → MuJoCo 4.1.0（G1 23-DoF / Go2） | GPU 吞吐最高 **`465k sim-steps/s`**；7 级台阶零样本跨引擎速度误差仅 **`0.5%`**；`±45 N` 连续推搡 100% 恢复 |
