@@ -1,56 +1,31 @@
-# OmniEmbodiedAISimulation — Multi-View × Multi-Modal Dataset Visual Explorer (GitHub Native)
+# OmniEmbodiedAISimulation — Multi-View × Multi-Modal Dataset Visual Explorer
 
-> **无需本地安装 Rerun，直接在 GitHub 网页浏览全部 3 套真实 3D 资产的完整多视角 × 多模态传感器流（含全新 Week 27 远程 Tesla V100 开源 Blender 4.2.23 LTS Cycles CUDA 光线追踪版 + SAPIEN 3 Vulkan PBR 基线对比）、纯传感器重构 3D 点云/OBB、25 Hz 41-DoF Parquet 运动学曲线与逐帧零幻觉 3D 场景理解标注！**
+> **直接在 GitHub 网页浏览全部 3 套真实 3D 建筑资产的完整多视角 × 多模态 Cycles 光线追踪传感器流、纯传感器重构 3D 点云/OBB、25 Hz 41-DoF Parquet 运动学曲线与逐帧零幻觉 3D 场景理解标注（无需本地安装 Rerun）。**
 >
-> - **渲染升级（Week 27 / Milestone 32）**：全部 3 套场景 × 36 关键帧 × 3 同步视角（共 `324/324` 帧）已由远程 Linux **Tesla V100-SXM2-32GB** 上的官方开源 **Blender 4.2.23 LTS Cycles CUDA + OpenImageDenoise + AgX** 重新渲染，并自动解析还原 `3FO4K5IX34GN/world.usda` 全部 `786/804` 个 Omniverse `OmniPBR.mdl` 真实彩色材质贴图。
+> - **光线追踪引擎**：开源 **Blender 4.2 LTS Cycles CUDA**（路径追踪全局光照 GI + OpenImageDenoise + `AgX` 色彩空间），覆盖第三视角跟随镜头与原生光追 `160°` 等距鱼眼头部/胸部镜头及单 Pass 32-bit EXR 深度/世界系法向/分割通道。
 > - **数据源**：[`docs/lerobot_v2_w23_multiscene/`](lerobot_v2_w23_multiscene/)（LeRobot v2 / Apache Parquet `8,485` 帧 @ 25 Hz）+ [`docs/lerobot_v2_w24_3d_understanding/`](lerobot_v2_w24_3d_understanding/)（Rerun `.rrd` + `understanding_3d.jsonl`）
+> - **12 路同步通道**：① 第三视角 Cycles PBR RGB · ② 头部 `160°` 原生鱼眼 RGB + Set-of-Mark 2D 框 · ③ 左前 `94°` 去畸变针孔视图 · ④ 右前 `94°` 去畸变针孔视图 · ⑤ 胸部 `160°` 鱼眼（Inspire 五指特写）· ⑥ 头部米制深度 · ⑦ 头部世界系表面法向 · ⑧ 头部稠密光流（DIS）· ⑨ 物体实例分割 · ⑩ 胸部深度与分割 · ⑪ 纯传感器反投影 3D 点云 + PCA 3D OBB + 法向支撑面 + 3D Scene Graph · ⑫ 25 Hz 41-DoF 关节与五指开度 Parquet 曲线及双语 3D Caption / Spatial QA。
 
-## 零、Blender 4.2.23 LTS Cycles CUDA 光追 PBR vs SAPIEN 3 Vulkan 光栅 PBR 同帧对比（Week 27）
+## 一、三套场景多模态总览导航
 
-![SAPIEN 3 Vulkan PBR vs Blender 4.2.23 LTS Cycles CUDA Path-Traced Comparison](../assets/w27_cycles_vs_sapien_pbr_comparison.png)
-
-| 场景资产 | Cycles CUDA 10 通道动态展示 | Cycles 12 通道全分辨率图板 | SAPIEN 3 基线 10 通道 MP4 | Rerun 3D 理解 `.rrd` |
+| 场景资产 | 自然语言交互任务 | Cycles 10 通道高清视频 | Cycles 12 通道全分辨率图板 | Rerun 交互式 `.rrd` |
 |---|---|---|---|---|
-| **AI55_002 Wine Lounge** (`ep00`) | [🎬 Cycles HD MP4 (3.7 MB)](../assets/w27_cycles_ai55_10ch_multimodal.mp4) | [🖼️ Cycles 12-Panel Board (1.0 MB)](../assets/w27_cycles_multimodal_board_ai55.png) | [SAPIEN MP4 (4.04 MB)](../assets/w26_ai55_10ch_multimodal_v2.mp4) | [`w24_3d`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep00_ai55_multi_obj_chain.rrd) |
-| **AI043_001 Nordic Kitchen** (`ep02`) | [🎬 Cycles HD MP4 (2.5 MB)](../assets/w27_cycles_ai043_10ch_multimodal.mp4) | [🖼️ Cycles 12-Panel Board (870 KB)](../assets/w27_cycles_multimodal_board_ai043.png) | [SAPIEN MP4 (3.09 MB)](../assets/w26_ai043_10ch_multimodal_v2.mp4) | [`w24_3d`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep02_ai043_paperbag_push.rrd) |
-| **3FO4K5IX34GN OpenUSD Studio** (`ep04`) | [🎬 Cycles HD MP4 (2.7 MB)](../assets/w27_cycles_studio_10ch_multimodal.mp4) | [🖼️ Cycles 12-Panel Board (943 KB)](../assets/w27_cycles_multimodal_board_studio.png) | [SAPIEN MP4 (3.00 MB)](../assets/w26_studio_10ch_multimodal_v2.mp4) | [`w24_3d`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep04_studio_box32_toy_chain.rrd) |
-
-### Cycles 光追全模态直览（全部 3 套场景）
-
-#### 1. AI55_002 Wine Lounge — Blender Cycles CUDA (`ep00`)
-![AI55_002 Cycles 10-Channel Animated Showcase](../assets/w27_cycles_ai55_10ch_multimodal.gif)
-![AI55_002 Cycles 12-Panel Full-Modality Board](../assets/w27_cycles_multimodal_board_ai55.png)
-
-#### 2. AI043_001 Nordic Kitchen — Blender Cycles CUDA (`ep02`)
-![AI043_001 Cycles 10-Channel Animated Showcase](../assets/w27_cycles_ai043_10ch_multimodal.gif)
-![AI043_001 Cycles 12-Panel Full-Modality Board](../assets/w27_cycles_multimodal_board_ai043.png)
-
-#### 3. 3FO4K5IX34GN OpenUSD Studio — Blender Cycles CUDA + 786 还原材质 (`ep04`)
-![3FO4K5IX34GN Cycles 10-Channel Animated Showcase](../assets/w27_cycles_studio_10ch_multimodal.gif)
-![3FO4K5IX34GN Cycles 12-Panel Full-Modality Board](../assets/w27_cycles_multimodal_board_studio.png)
+| **Wine Lounge** (`AI55_002`, `ep00`) | 把吧台上的摆件推一下 ｜ 把28号雕塑推一下并庆祝 ｜ 摸29号雕塑挥手 ｜ 把摆件搬到咖啡桌放稳并挥手 | [🎬 1440×860 HD MP4 (3.7 MB)](../assets/w27_cycles_ai55_10ch_multimodal.mp4) | [🖼️ 12-Panel Board (1.0 MB)](../assets/w27_cycles_multimodal_board_ai55.png) | [`3D 理解`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep00_ai55_multi_obj_chain.rrd) · [`全轨迹`](../docs/lerobot_v2_w23_multiscene/w23_ep00_ai55_multi_obj_chain.rrd) |
+| **Nordic Kitchen** (`AI043_001`, `ep02`) | 把台面上的牛皮纸袋推一下，然后挥挥手 | [🎬 1440×860 HD MP4 (2.5 MB)](../assets/w27_cycles_ai043_10ch_multimodal.mp4) | [🖼️ 12-Panel Board (870 KB)](../assets/w27_cycles_multimodal_board_ai043.png) | [`3D 理解`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep02_ai043_paperbag_push.rrd) · [`全轨迹`](../docs/lerobot_v2_w23_multiscene/w23_ep02_ai043_paperbag_push.rrd) |
+| **OpenUSD Studio** (`3FO4K5IX34GN`, `ep04`) | 把32号纸箱推一下 ｜ 走到玩具旁边摸一下，再挥挥手 | [🎬 1440×860 HD MP4 (2.7 MB)](../assets/w27_cycles_studio_10ch_multimodal.mp4) | [🖼️ 12-Panel Board (943 KB)](../assets/w27_cycles_multimodal_board_studio.png) | [`3D 理解`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep04_studio_box32_toy_chain.rrd) · [`全轨迹`](../docs/lerobot_v2_w23_multiscene/w23_ep04_studio_box32_toy_chain.rrd) |
 
 ---
 
-## 一、SAPIEN 3 Vulkan PBR 基线版与逐帧原始 3D JSONL 标注展开浏览器（Week 26 归档保留）
-
-| 场景资产 | 自然语言指令 | 10 通道动态展示 | 12 通道全分辨率图板 | Rerun 3D 理解 `.rrd` |
-|---|---|---|---|---|
-| **AI55_002 Wine Lounge** | 把吧台上的摆件推一下 ｜ 把28号雕塑推一下并庆祝 ｜ 摸29号雕塑挥手 ｜ 把摆件搬到咖啡桌放稳并挥手 | [🎬 HD MP4 (4.04 MB)](../assets/w26_ai55_10ch_multimodal_v2.mp4) | [🖼️ 12-Panel Board (0.97 MB)](../assets/w26_multimodal_board_ai55.png) | [`w24_3d_understanding`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep00_ai55_multi_obj_chain.rrd) · [`w23_full`](../docs/lerobot_v2_w23_multiscene/w23_ep00_ai55_multi_obj_chain.rrd) |
-| **AI043_001 Nordic Kitchen** | 把台面上的牛皮纸袋推一下，然后挥挥手 | [🎬 HD MP4 (3.09 MB)](../assets/w26_ai043_10ch_multimodal_v2.mp4) | [🖼️ 12-Panel Board (0.8 MB)](../assets/w26_multimodal_board_ai043.png) | [`w24_3d_understanding`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep02_ai043_paperbag_push.rrd) · [`w23_full`](../docs/lerobot_v2_w23_multiscene/w23_ep02_ai043_paperbag_push.rrd) |
-| **3FO4K5IX34GN OpenUSD Studio** | 把32号纸箱推一下 ｜ 走到玩具旁边摸一下，再挥挥手 | [🎬 HD MP4 (3.0 MB)](../assets/w26_studio_10ch_multimodal_v2.mp4) | [🖼️ 12-Panel Board (0.87 MB)](../assets/w26_multimodal_board_studio.png) | [`w24_3d_understanding`](../docs/lerobot_v2_w24_3d_understanding/w24_3d_understanding_w23_ep04_studio_box32_toy_chain.rrd) · [`w23_full`](../docs/lerobot_v2_w23_multiscene/w23_ep04_studio_box32_toy_chain.rrd) |
-
----
-
-## 1. AI55_002 Wine Lounge（`w23_ep00_ai55_multi_obj_chain`）
+## 1. Wine Lounge（`AI55_002` · `w23_ep00_ai55_multi_obj_chain`）
 
 - **自然语言任务**：`把吧台上的摆件推一下 ｜ 把28号雕塑推一下并庆祝 ｜ 摸29号雕塑挥手 ｜ 把摆件搬到咖啡桌放稳并挥手`
-- **10 通道动态同步预览**（含 3 视角 PBR + Depth / World Normals / Optical Flow / Instance Seg + 实时 3D 点云/OBB BEV + 41-DoF HUD + 3D Caption/QA）· [🎬 下载 1440×860 高清 MP4 (`4.04 MB`)](../assets/w26_ai55_10ch_multimodal_v2.mp4)
+- **Blender Cycles 10 通道动态同步预览** · [🎬 下载 1440×860 高清 MP4 (`3.7 MB`)](../assets/w27_cycles_ai55_10ch_multimodal.mp4)
 
-![AI55_002 Wine Lounge 10-Channel Animated Multimodal Showcase](../assets/w26_ai55_10ch_multimodal_v2.gif)
+![Wine Lounge Cycles 10-Channel Animated Multimodal Showcase](../assets/w27_cycles_ai55_10ch_multimodal.gif)
 
-- **12 通道全分辨率单帧全景图板**（`t = 33.44s`，额外展示去畸变左右 `94°` 针孔视图、胸部 Depth/Seg 以及 25 Hz 41-DoF Parquet 关节/手指开度波形）：
+- **Blender Cycles 12 通道全分辨率单帧全景图板**（`1600×1080`）：
 
-![AI55_002 Wine Lounge 12-Panel Full-Modality Board](../assets/w26_multimodal_board_ai55.png)
+![Wine Lounge Cycles 12-Panel Full-Modality Board](../assets/w27_cycles_multimodal_board_ai55.png)
 
 <details>
 <summary><b>📄 展开查看该帧（t=33.44s）原始零特权 3D 场景理解标注 JSON（understanding_3d.jsonl & 3D Spatial QA）</b></summary>
@@ -171,16 +146,16 @@
 
 ---
 
-## 2. AI043_001 Nordic Kitchen（`w23_ep02_ai043_paperbag_push`）
+## 2. Nordic Kitchen（`AI043_001` · `w23_ep02_ai043_paperbag_push`）
 
 - **自然语言任务**：`把台面上的牛皮纸袋推一下，然后挥挥手`
-- **10 通道动态同步预览**（含 3 视角 PBR + Depth / World Normals / Optical Flow / Instance Seg + 实时 3D 点云/OBB BEV + 41-DoF HUD + 3D Caption/QA）· [🎬 下载 1440×860 高清 MP4 (`3.09 MB`)](../assets/w26_ai043_10ch_multimodal_v2.mp4)
+- **Blender Cycles 10 通道动态同步预览** · [🎬 下载 1440×860 高清 MP4 (`2.5 MB`)](../assets/w27_cycles_ai043_10ch_multimodal.mp4)
 
-![AI043_001 Nordic Kitchen 10-Channel Animated Multimodal Showcase](../assets/w26_ai043_10ch_multimodal_v2.gif)
+![Nordic Kitchen Cycles 10-Channel Animated Multimodal Showcase](../assets/w27_cycles_ai043_10ch_multimodal.gif)
 
-- **12 通道全分辨率单帧全景图板**（`t = 9.88s`，额外展示去畸变左右 `94°` 针孔视图、胸部 Depth/Seg 以及 25 Hz 41-DoF Parquet 关节/手指开度波形）：
+- **Blender Cycles 12 通道全分辨率单帧全景图板**（`1600×1080`）：
 
-![AI043_001 Nordic Kitchen 12-Panel Full-Modality Board](../assets/w26_multimodal_board_ai043.png)
+![Nordic Kitchen Cycles 12-Panel Full-Modality Board](../assets/w27_cycles_multimodal_board_ai043.png)
 
 <details>
 <summary><b>📄 展开查看该帧（t=9.88s）原始零特权 3D 场景理解标注 JSON（understanding_3d.jsonl & 3D Spatial QA）</b></summary>
@@ -301,16 +276,16 @@
 
 ---
 
-## 3. 3FO4K5IX34GN OpenUSD Studio（`w23_ep04_studio_box32_toy_chain`）
+## 3. OpenUSD Studio（`3FO4K5IX34GN` · `w23_ep04_studio_box32_toy_chain`）
 
 - **自然语言任务**：`把32号纸箱推一下 ｜ 走到玩具旁边摸一下，再挥挥手`
-- **10 通道动态同步预览**（含 3 视角 PBR + Depth / World Normals / Optical Flow / Instance Seg + 实时 3D 点云/OBB BEV + 41-DoF HUD + 3D Caption/QA）· [🎬 下载 1440×860 高清 MP4 (`3.0 MB`)](../assets/w26_studio_10ch_multimodal_v2.mp4)
+- **Blender Cycles 10 通道动态同步预览** · [🎬 下载 1440×860 高清 MP4 (`2.7 MB`)](../assets/w27_cycles_studio_10ch_multimodal.mp4)
 
-![3FO4K5IX34GN OpenUSD Studio 10-Channel Animated Multimodal Showcase](../assets/w26_studio_10ch_multimodal_v2.gif)
+![OpenUSD Studio Cycles 10-Channel Animated Multimodal Showcase](../assets/w27_cycles_studio_10ch_multimodal.gif)
 
-- **12 通道全分辨率单帧全景图板**（`t = 47.08s`，额外展示去畸变左右 `94°` 针孔视图、胸部 Depth/Seg 以及 25 Hz 41-DoF Parquet 关节/手指开度波形）：
+- **Blender Cycles 12 通道全分辨率单帧全景图板**（`1600×1080`）：
 
-![3FO4K5IX34GN OpenUSD Studio 12-Panel Full-Modality Board](../assets/w26_multimodal_board_studio.png)
+![OpenUSD Studio Cycles 12-Panel Full-Modality Board](../assets/w27_cycles_multimodal_board_studio.png)
 
 <details>
 <summary><b>📄 展开查看该帧（t=47.08s）原始零特权 3D 场景理解标注 JSON（understanding_3d.jsonl & 3D Spatial QA）</b></summary>
