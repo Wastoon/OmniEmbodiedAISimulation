@@ -111,9 +111,21 @@ flowchart TD
 
 ![Unified SigLIP+LoRA Dual-Camera Flow-Residual VLA Showcase](assets/w5_vla_siglip_dualcam_showcase.gif)
 
-### 4. 复杂地形全身运动控制与跨引擎 Sim2Sim
-- 支持 **Unitree Go2**（12-DoF 四足）与 **Unitree G1**（12-DoF / 23-DoF / 29-DoF 人形）在 **Genesis** 与原生 **MuJoCo Warp 4.1.0**（最高 `465,723 sim-steps/s`）下的万级并发 GPU RL 训练，零样本迁移至原生 MuJoCo 4.1.0，覆盖 7 级上下台阶攀爬、起伏地形、多源基础动作库追踪（`Kimodo-G1` + `AI4AnimationPy` + `HybrIK` 单目视频重定向）及 `±45 N` 实时外力推搡恢复。
+### 4. 全身运动控制、多动作连续切换与 MuJoCo 物体搬运
+- **平地通用动作库与连续无缝切换**：融合多源基础动作先验（`Kimodo-G1`、`AI4AnimationPy` 与 `HybrIK` 单目视频重定向），单策略覆盖平地行走、小跑、转向、深蹲、挥手、拳击、太极等全身动作，支持实时中英文自然语言连续编排与任意跨动作零跌倒平滑过渡（全身 23-DoF 跟踪误差均值 `4.78°`）。
+- **MuJoCo 纯物理物体搬运与抗推搡协调**：支持 `1.0 kg` 真实物理负载下的多高度双臂抱持行走（低位抱持 → 高胸举升 → 前伸递送 → 巡航搬运，双掌 3D 误差 `0.73–1.11 cm`，抗 3× `±40 N` 侧推全存活），并由单一 `Omni-NSM` 门控 MoE 模型打通“桌台物理拾取 → 抗 `+30 N` 侧推跨桌搬运 → 精准放置 → 原地深蹲/挥手/拳击/太极”全链路无缝串接。
+- **复杂地形攀爬与跨引擎 Sim2Sim**：支持 **Unitree Go2**（12-DoF 四足）与 **Unitree G1**（12/23/29-DoF 人形）在 **Genesis** 与原生 **MuJoCo Warp 4.1.0**（最高 `465,723 sim-steps/s`）下的大规模 GPU RL 训练，零样本迁移至原生 MuJoCo 4.1.0，覆盖 7 级上下台阶攀爬、起伏地形及 `±45 N` 实时外力推搡恢复。
 
+#### 4.1 平地自然语言多动作连续切换（行走 → 转向 → 深蹲 → 挥手 → 拳击 → 太极）· [🎬 HD MP4](assets/g1_23dof_universal_v2_showcase.mp4)
+![Unitree G1 23-DoF Flat-Ground Multi-Skill Continuous Switching](assets/g1_23dof_universal_v2_showcase.gif)
+
+#### 4.2 MuJoCo 纯物理物体搬运与抗推搡全身协调（`1.0 kg` 负载多高度搬运 + 3× `±40 N` 侧推）· [🎬 HD MP4](assets/g1_23dof_mjwarp_locomanip_showcase.mp4)
+![Unitree G1 23-DoF MuJoCo Loaded Box Carry Under ±40N Push](assets/g1_23dof_mjwarp_locomanip_showcase.gif)
+
+#### 4.3 单模型桌台拾取-搬运-放置与多技能无缝衔接（`Omni-NSM` MoE）· [🎬 HD MP4](assets/g1_23dof_omni_nsm_v5_showcase.mp4)
+![Unitree G1 Omni-NSM Single-Model Pick-Carry-Place and Multi-Skill Chaining](assets/g1_23dof_omni_nsm_v5_showcase.gif)
+
+#### 4.4 复杂 7 级上下台阶地形与跨引擎零样本 Sim2Sim · [🎬 HD MP4](assets/g1_23dof_mjwarp_stairs_showcase.mp4)
 ![Unitree G1 23-DoF MuJoCo Warp Stair Climbing Sim2Sim](assets/g1_23dof_mjwarp_stairs_showcase.gif)
 
 ---
@@ -127,6 +139,7 @@ flowchart TD
 | **零特权 3D 场景理解** | 3 场景 × 6 条轨迹（`216` 关键帧，纯传感器输入） | `SigLIP` 语义均值 **`0.872–0.973`**；支撑平面高度误差 **`0.4 mm`**；输出 `800` 3D OBB / `3,359` 空间关系 / `750` 3D QA；几何一致性校验 **`216/216 (100%)`** |
 | **Cycles 光线追踪渲染** | 开源 Blender 4.2.23 LTS Cycles CUDA（Tesla V100 32GB） | `324/324` 帧（3 场景 × 36 KF × 3 同步视角）；`786/804` 个 OpenUSD `OmniPBR.mdl` 材质全自动还原 |
 | **多任务 RGB-D VLA** | ManiSkill 3（`PickCube` / `PushCube` / `PullCube`，零特权） | 三任务均值 **`96.4%`**（已见指令）/ **`94.3%`**（零样本未见改写指令，保持率 `97.8%`） |
+| **平地多动作切换与搬运** | Unitree G1 23-DoF（MuJoCo 4.1.0，多源先验 + `Omni-NSM`） | 全动作库 `13/13 (100%)` 存活，自然语言长指令多动作切换均值 RMSE **`4.78°`**；`1.0 kg` 搬运双掌 3D 误差 **`0.73–1.11 cm`**、抗 `±40 N` 侧推 100% 存活 |
 | **GPU RL 与跨引擎 Sim2Sim** | `mujoco_warp 4.1.0` → MuJoCo 4.1.0（G1 23-DoF / Go2） | GPU 吞吐最高 **`465k sim-steps/s`**；7 级台阶零样本跨引擎速度误差仅 **`0.5%`**；`±45 N` 连续推搡 100% 恢复 |
 
 ---
